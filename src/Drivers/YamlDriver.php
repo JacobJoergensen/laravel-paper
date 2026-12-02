@@ -29,11 +29,6 @@ final readonly class YamlDriver implements DriverContract
         return null;
     }
 
-    public function bodySyntax(): ?string
-    {
-        return null;
-    }
-
     public function body(string $contents): ?string
     {
         return null;

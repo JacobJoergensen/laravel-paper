@@ -25,13 +25,14 @@
 * Changed `belongsToPaper` and `hasManyPaper` to return a `PaperRelation`; call `getResults()` or eager load with `with`
 * Changed `addGlobalScope` to throw `UnsupportedScopeException` for an Eloquent `Scope` instead of ignoring it
 * Changed `fresh` to eager load the relations it is given
-* Changed `toQuery` and the `loadCount` family on a `PaperCollection` to throw `UnsupportedCollectionMethodException`
+* Changed `toQuery`, `loadAggregate`, `loadMorph` and `loadMorphCount` on a `PaperCollection` to throw `UnsupportedCollectionMethodException`
 * Changed `where`, `whereContains` and the date family to throw on an array, or on null with a comparison operator, instead of matching nothing
 * Changed `where`, `orWhere` and `firstWhere` to take a `Closure` instead of any callable, like Eloquent
 * Changed `orderBy`, `limit`, `offset`, `chunk`, `paginate`, `simplePaginate` and `whereBetween` to throw on invalid input like an unknown sort direction or a negative limit
 * Changed `find` to throw `ContentPathNotFoundException` for a missing content directory, like `where`
 * Changed `save` and `delete` to use `getFilePath` instead of probing every driver extension
-* Changed `DriverContract` to require `bodyColumn()`, `bodySyntax()` and `body()`
+* Changed `save` to throw `DuplicateSlugException` when a record is renamed onto a taken slug instead of returning false
+* Changed `DriverContract` to require `bodyColumn()` and `body()`
 * Changed `DriverContract::parse` to take the file contents instead of a path and return only plain values; an object throws `FileParseException`
 * Changed Markdown frontmatter to throw when it is not a mapping and to write multi-line strings as literal blocks
 * Improved scoped route model binding to resolve through any `PaperRelation`

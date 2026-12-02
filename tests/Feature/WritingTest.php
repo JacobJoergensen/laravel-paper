@@ -3,14 +3,19 @@
 declare(strict_types=1);
 
 use Illuminate\Database\Eloquent\Casts\AsCollection;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\File;
 use JacobJoergensen\LaravelPaper\Attributes\ContentPath;
 use JacobJoergensen\LaravelPaper\Attributes\Timestamps;
 use JacobJoergensen\LaravelPaper\Cache\PaperManifest;
+use JacobJoergensen\LaravelPaper\Contracts\PaperModel as PaperModelContract;
 use JacobJoergensen\LaravelPaper\Exceptions\DuplicateSlugException;
 use JacobJoergensen\LaravelPaper\Exceptions\InvalidSlugException;
+use JacobJoergensen\LaravelPaper\Paper;
 use JacobJoergensen\LaravelPaper\PaperModel;
 use JacobJoergensen\LaravelPaper\PaperQueryBuilder;
+use JacobJoergensen\LaravelPaper\Relations\BelongsToPaper;
+use JacobJoergensen\LaravelPaper\Tests\Fixtures\Author;
 use JacobJoergensen\LaravelPaper\Tests\Fixtures\CountingAdapter;
 use JacobJoergensen\LaravelPaper\Tests\Fixtures\Draft;
 use JacobJoergensen\LaravelPaper\Tests\Fixtures\Page;
@@ -93,6 +98,29 @@ it('writes a collection-cast field as a native structure', function (): void {
     $raw = file_get_contents(base_path('tests/content/posts/__save_test__collection_write.md'));
 
     expect($raw)->toContain('- php')->not->toContain('["');
+});
+
+it('saves and deletes a model that declares a writer relation', function (): void {
+    $model = new #[ContentPath('tests/content/drafts')] class extends Model implements PaperModelContract
+    {
+        use Paper;
+
+        /**
+         * @return BelongsToPaper<Author>
+         */
+        public function writer(): BelongsToPaper
+        {
+            return $this->belongsToPaper(Author::class);
+        }
+    };
+
+    $draft = new $model;
+    $draft->slug = 'written';
+    $draft->title = 'Written';
+
+    expect($draft->save())->toBeTrue()
+        ->and($draft->delete())->toBeTrue()
+        ->and(file_exists(base_path('tests/content/drafts/written.md')))->toBeFalse();
 });
 
 it('reads a hand-authored YAML list into a collection-cast field', function (): void {

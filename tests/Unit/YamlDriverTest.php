@@ -24,11 +24,10 @@ it('throws for a value it cannot represent, instead of writing null', function (
     }
 });
 
-it('reports no body column and no syntax for a data-only format', function (): void {
+it('reports no body column for a data-only format', function (): void {
     $driver = new YamlDriver;
 
-    expect($driver->bodyColumn())->toBeNull()
-        ->and($driver->bodySyntax())->toBeNull();
+    expect($driver->bodyColumn())->toBeNull();
 });
 
 it('parses yaml contents', function (): void {

@@ -98,11 +98,6 @@ it('rejects a driver value the manifest cannot store', function (): void {
             return null;
         }
 
-        public function bodySyntax(): ?string
-        {
-            return null;
-        }
-
         public function body(string $contents): ?string
         {
             return null;

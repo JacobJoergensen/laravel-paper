@@ -18,11 +18,10 @@ it('throws when a value cannot be encoded, instead of writing an empty file', fu
     $driver->serialize(['title' => "\xB1\x31"]);
 })->throws(FileSerializeException::class, 'Malformed UTF-8');
 
-it('reports no body column and no syntax for a data-only format', function (): void {
+it('reports no body column for a data-only format', function (): void {
     $driver = new JsonDriver;
 
-    expect($driver->bodyColumn())->toBeNull()
-        ->and($driver->bodySyntax())->toBeNull();
+    expect($driver->bodyColumn())->toBeNull();
 });
 
 it('parses json contents', function (): void {

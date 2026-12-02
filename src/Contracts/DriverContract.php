@@ -13,8 +13,6 @@ interface DriverContract
 
     public function bodyColumn(): ?string;
 
-    public function bodySyntax(): ?string;
-
     public function body(string $contents): ?string;
 
     /**

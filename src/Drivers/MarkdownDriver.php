@@ -27,11 +27,6 @@ final readonly class MarkdownDriver implements DriverContract
         return 'content';
     }
 
-    public function bodySyntax(): string
-    {
-        return 'markdown';
-    }
-
     /**
      * @return array<string, mixed>
      */

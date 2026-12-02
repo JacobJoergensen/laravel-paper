@@ -1273,15 +1273,15 @@ trait Paper
         }
 
         $result = match (true) {
-            $isCreating => self::writer($adapter)->createIfMissing($filepath, $content, $conflicts),
-            $isRenaming => self::writer($adapter)->moveIf(
+            $isCreating => self::paperWriter($adapter)->createIfMissing($filepath, $content, $conflicts),
+            $isRenaming => self::paperWriter($adapter)->moveIf(
                 $this->filePathFor($original),
                 $filepath,
                 $content,
                 $this->writeVersion(),
                 $conflicts,
             ),
-            default => self::writer($adapter)->replaceIf($filepath, $content, $this->writeVersion()),
+            default => self::paperWriter($adapter)->replaceIf($filepath, $content, $this->writeVersion()),
         };
 
         $loadedAs = $original === '' ? $slug : $original;
@@ -1328,23 +1328,23 @@ trait Paper
 
     private function writeVersion(): ?string
     {
-        if (self::concurrency() === ConcurrencyPolicy::Off) {
+        if (self::paperConcurrency() === ConcurrencyPolicy::Off) {
             return null;
         }
 
         return $this->paperVersion ?? throw StaleRecordException::unverifiable($this->storedSlug());
     }
 
-    private static function concurrency(): ConcurrencyPolicy
+    private static function paperConcurrency(): ConcurrencyPolicy
     {
         return ConcurrencyPolicy::fromConfig(config('paper.concurrency'));
     }
 
-    private static function writer(StorageAdapterContract $adapter): ConditionalWriteContract
+    private static function paperWriter(StorageAdapterContract $adapter): ConditionalWriteContract
     {
         $atomic = $adapter instanceof ConditionalWriteContract;
 
-        if (! $atomic && self::concurrency() === ConcurrencyPolicy::Strict) {
+        if (! $atomic && self::paperConcurrency() === ConcurrencyPolicy::Strict) {
             throw UnsupportedConcurrencyException::forAdapter($adapter::class);
         }
 
@@ -1642,7 +1642,7 @@ trait Paper
         $slug = $this->storedSlug();
         $filepath = $this->filePathFor($slug);
 
-        $result = self::writer($source->adapter)->deleteIf($filepath, $this->writeVersion());
+        $result = self::paperWriter($source->adapter)->deleteIf($filepath, $this->writeVersion());
 
         match ($result->status) {
             ConditionalWriteStatus::Mismatch => throw StaleRecordException::changed($slug),

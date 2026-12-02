@@ -12,11 +12,10 @@ it('reads .md and .markdown files', function (): void {
     expect($driver->extensions())->toBe(['md', 'markdown']);
 });
 
-it('exposes the body column and the syntax it is written in', function (): void {
+it('exposes the body column', function (): void {
     $driver = new MarkdownDriver;
 
-    expect($driver->bodyColumn())->toBe('content')
-        ->and($driver->bodySyntax())->toBe('markdown');
+    expect($driver->bodyColumn())->toBe('content');
 });
 
 it('parses frontmatter and content', function (): void {

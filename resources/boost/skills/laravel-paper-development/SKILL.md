@@ -285,8 +285,7 @@ app(DriverRegistry::class)->register('toml', TomlDriver::class);
 ```
 
 `parse` gets the file contents, not a path, and returns only scalars, null and arrays, so turn dates
-into strings. `bodySyntax` names the body's markup in lowercase, like `markdown`. A data-only format
-returns `null` from `bodyColumn`, `bodySyntax` and `body`.
+into strings. A data-only format returns `null` from `bodyColumn` and `body`.
 
 Order `extensions()` deliberately. New records are written with the first one, and when a slug
 exists under several, the first one wins.
