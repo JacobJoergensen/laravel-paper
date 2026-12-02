@@ -34,6 +34,7 @@ use JacobJoergensen\LaravelPaper\Contracts\StorageAdapterContract;
 use JacobJoergensen\LaravelPaper\Drivers\DriverRegistry;
 use JacobJoergensen\LaravelPaper\Exceptions\ContentPathNotFoundException;
 use JacobJoergensen\LaravelPaper\Exceptions\FileParseException;
+use JacobJoergensen\LaravelPaper\Exceptions\InvalidModelException;
 use JacobJoergensen\LaravelPaper\Exceptions\InvalidSlugException;
 use JacobJoergensen\LaravelPaper\Relations\PaperRelation;
 use JacobJoergensen\LaravelPaper\StorageAdapters\BestEffortWriter;
@@ -232,6 +233,10 @@ final class PaperQueryBuilder
     private static function resolveFor(string $modelClass): array
     {
         if (! isset(self::$resolved[$modelClass])) {
+            if (! is_subclass_of($modelClass, PaperModel::class)) {
+                throw InvalidModelException::missingContract($modelClass);
+            }
+
             $driver = self::attributeFor($modelClass, Driver::class) ?? new Driver('markdown');
             $contentPath = self::attributeFor($modelClass, ContentPath::class) ?? new ContentPath('content');
             $diskName = self::attributeFor($modelClass, Disk::class)?->name;

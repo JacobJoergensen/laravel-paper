@@ -2,6 +2,7 @@
 
 ## Unreleased
 * Fixed `save` and `delete` failing on a model that uses the `Paper` trait and declares a `writer` method
+* Fixed `InvalidModelException` not being thrown for a model with the `Paper` trait but no `PaperModel` interface
 * Removed `bodySyntax` from `DriverContract`
 
 ## Version 2.0.0-alpha.1 (2026-11-27)

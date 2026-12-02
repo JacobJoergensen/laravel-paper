@@ -8,7 +8,9 @@ use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Filesystem\Filesystem;
 use JacobJoergensen\LaravelPaper\Contracts\PaperModel;
+use JacobJoergensen\LaravelPaper\Exceptions\InvalidModelException;
 use JacobJoergensen\LaravelPaper\Exceptions\PaperException;
+use JacobJoergensen\LaravelPaper\Paper;
 use ReflectionClass;
 
 /**
@@ -18,7 +20,13 @@ abstract class PaperCommand extends Command
 {
     public function handle(): int
     {
-        $models = $this->models();
+        try {
+            $models = $this->models();
+        } catch (PaperException $e) {
+            $this->error($e->getMessage());
+
+            return self::INVALID;
+        }
 
         if ($models === []) {
             return self::INVALID;
@@ -138,6 +146,18 @@ abstract class PaperCommand extends Command
      */
     private function isPaperModel(string $model): bool
     {
-        return is_subclass_of($model, PaperModel::class) && new ReflectionClass($model)->isInstantiable();
+        if (! is_subclass_of($model, Model::class) || ! new ReflectionClass($model)->isInstantiable()) {
+            return false;
+        }
+
+        if (is_subclass_of($model, PaperModel::class)) {
+            return true;
+        }
+
+        if (in_array(Paper::class, class_uses_recursive($model), true)) {
+            throw InvalidModelException::missingContract($model);
+        }
+
+        return false;
     }
 }

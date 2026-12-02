@@ -6,6 +6,7 @@ use JacobJoergensen\LaravelPaper\Cache\PaperManifest;
 use JacobJoergensen\LaravelPaper\PaperModel;
 use JacobJoergensen\LaravelPaper\PaperQueryBuilder;
 use JacobJoergensen\LaravelPaper\Tests\Fixtures\BrokenModel;
+use JacobJoergensen\LaravelPaper\Tests\Fixtures\ContractlessApp\Models\ContractlessPost;
 use JacobJoergensen\LaravelPaper\Tests\Fixtures\CountingAdapter;
 use JacobJoergensen\LaravelPaper\Tests\Fixtures\DiscoveryApp\Models\DiscoveredPost;
 use JacobJoergensen\LaravelPaper\Tests\Fixtures\Page;
@@ -93,6 +94,20 @@ it('rejects the whole run when one argument is not a Paper model', function (str
     'any other class' => stdClass::class,
     'the abstract base class' => PaperModel::class,
 ]);
+
+it('rejects a named model that uses the Paper trait without the PaperModel interface', function (): void {
+    $this->artisan('paper:warm', ['model' => [ContractlessPost::class]])
+        ->assertExitCode(2)
+        ->expectsOutputToContain(ContractlessPost::class.' is not a Paper model. Extend');
+});
+
+it('rejects a discovered model that uses the Paper trait without the PaperModel interface', function (): void {
+    $this->app->useAppPath(dirname(__DIR__).'/Fixtures/ContractlessApp');
+
+    $this->artisan('paper:warm')
+        ->assertExitCode(2)
+        ->expectsOutputToContain(ContractlessPost::class.' is not a Paper model. Extend');
+});
 
 it('clears the manifest of the current request, not the one the console app was built in', function (): void {
     $adapter = fakePostAdapter();

@@ -5,6 +5,9 @@ parameters:
         - src
         - tests/Fixtures
         - tests/TestCase.php
+    excludePaths:
+        # ContractlessPost leaves out the PaperModel interface on purpose.
+        - tests/Fixtures/ContractlessApp
     tmpDir: build/phpstan
     ignoreErrors:
         # #[Fillable] and #[Hidden] are Laravel 13 only.
