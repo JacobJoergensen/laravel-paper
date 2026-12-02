@@ -62,7 +62,9 @@ it('refreshes by rebuilding the manifest and leaving it warm', function (): void
 });
 
 it('reports a single record in the singular', function (string $command, string $output): void {
-    $this->artisan($command, ['model' => [Page::class]])->expectsOutputToContain($output);
+    $this->artisan($command, ['model' => [Page::class]])
+        ->assertSuccessful()
+        ->expectsOutputToContain($output);
 })->with([
     'warm' => ['paper:warm', 'warmed 1 record.'],
     'refresh' => ['paper:refresh', 'refreshed 1 record.'],

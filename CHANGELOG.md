@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+* Fixed `save` and `delete` failing on a model that uses the `Paper` trait and declares a `writer` method
+* Removed `bodySyntax` from `DriverContract`
+
+## Version 2.0.0-alpha.1 (2026-11-27)
 * Added `increment`, `decrement`, `incrementEach` and `decrementEach` on models and queries, with `*Quietly` variants on models
 * Added `config/paper.php` to let the manifest use a dedicated cache store that survives `cache:clear`
 * Added `paper.watch` to skip the directory scan on each request; on in `local` and off elsewhere by default
@@ -32,7 +36,7 @@
 * Changed `find` to throw `ContentPathNotFoundException` for a missing content directory, like `where`
 * Changed `save` and `delete` to use `getFilePath` instead of probing every driver extension
 * Changed `save` to throw `DuplicateSlugException` when a record is renamed onto a taken slug instead of returning false
-* Changed `DriverContract` to require `bodyColumn()` and `body()`
+* Changed `DriverContract` to require `bodyColumn()`, `bodySyntax()` and `body()`
 * Changed `DriverContract::parse` to take the file contents instead of a path and return only plain values; an object throws `FileParseException`
 * Changed Markdown frontmatter to throw when it is not a mapping and to write multi-line strings as literal blocks
 * Improved scoped route model binding to resolve through any `PaperRelation`
