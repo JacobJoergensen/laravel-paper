@@ -458,28 +458,39 @@ final class PaperManifest
      */
     private function entry(DriverContract $driver, string $slug, array $info, array $data, string $version): array
     {
+        return [
+            'slug' => $slug,
+            'mtime' => $info['mtime'],
+            'parsed' => now()->getTimestamp(),
+            'ext' => $info['ext'],
+            'data' => $this->storable($driver, $info['path'], $data),
+            'version' => $version,
+        ];
+    }
+
+    /**
+     * @internal
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public function storable(DriverContract $driver, string $path, array $data): array
+    {
         $column = $driver->bodyColumn();
 
         if ($column !== null) {
             unset($data[$column]);
         }
 
-        array_walk_recursive($data, function (mixed $value) use ($info): void {
+        array_walk_recursive($data, function (mixed $value) use ($path): void {
             if (is_object($value)) {
                 $error = FileParseException::objectValue(get_debug_type($value));
 
-                throw FileParseException::inFile($info['path'], $error);
+                throw FileParseException::inFile($path, $error);
             }
         });
 
-        return [
-            'slug' => $slug,
-            'mtime' => $info['mtime'],
-            'parsed' => now()->getTimestamp(),
-            'ext' => $info['ext'],
-            'data' => $data,
-            'version' => $version,
-        ];
+        return $data;
     }
 
     public function forget(ContentSource $source, string $slug): void

@@ -1264,6 +1264,8 @@ trait Paper
         }
 
         $content = $driver->serialize($attributes);
+        $parsed = $driver->parse($content);
+        $written = $manifest->storable($driver, $filepath, $parsed);
 
         $adapter->ensureDirectoryExists(dirname($filepath));
 
@@ -1306,8 +1308,6 @@ trait Paper
         $this->exists = true;
         $this->paperVersion = $result->version;
         $this->paperPath = $source->path;
-
-        $written = $driver->parse($content);
 
         $manifest->put($source, $slug, $filepath, $written, $result->version);
 

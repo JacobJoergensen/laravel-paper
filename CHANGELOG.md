@@ -5,6 +5,7 @@
 * Fixed `InvalidModelException` not being thrown for a model with the `Paper` trait but no `PaperModel` interface
 * Fixed a loaded model reading and writing another content path after `getContentPath` changed
 * Fixed `save` throwing `StaleRecordException` on an unserialized model
+* Fixed `save` overwriting the file before rejecting the driver's output
 * Removed `bodySyntax` from `DriverContract`
 
 ## Version 2.0.0-alpha.1 (2026-11-27)

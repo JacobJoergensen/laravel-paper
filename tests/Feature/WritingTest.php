@@ -6,15 +6,21 @@ use Illuminate\Database\Eloquent\Casts\AsCollection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\File;
 use JacobJoergensen\LaravelPaper\Attributes\ContentPath;
+use JacobJoergensen\LaravelPaper\Attributes\Driver;
 use JacobJoergensen\LaravelPaper\Attributes\Timestamps;
 use JacobJoergensen\LaravelPaper\Cache\PaperManifest;
+use JacobJoergensen\LaravelPaper\Contracts\DriverContract;
 use JacobJoergensen\LaravelPaper\Contracts\PaperModel as PaperModelContract;
+use JacobJoergensen\LaravelPaper\Drivers\DriverRegistry;
+use JacobJoergensen\LaravelPaper\Drivers\MarkdownDriver;
 use JacobJoergensen\LaravelPaper\Exceptions\DuplicateSlugException;
+use JacobJoergensen\LaravelPaper\Exceptions\FileParseException;
 use JacobJoergensen\LaravelPaper\Exceptions\InvalidSlugException;
 use JacobJoergensen\LaravelPaper\Paper;
 use JacobJoergensen\LaravelPaper\PaperModel;
 use JacobJoergensen\LaravelPaper\PaperQueryBuilder;
 use JacobJoergensen\LaravelPaper\Relations\BelongsToPaper;
+use JacobJoergensen\LaravelPaper\Testing\PaperFake;
 use JacobJoergensen\LaravelPaper\Tests\Fixtures\Author;
 use JacobJoergensen\LaravelPaper\Tests\Fixtures\CountingAdapter;
 use JacobJoergensen\LaravelPaper\Tests\Fixtures\Draft;
@@ -550,3 +556,55 @@ it('refuses a move onto a slug a file with another extension already holds', fun
     expect(fn (): bool => $post->save())->toThrow(DuplicateSlugException::class)
         ->and($adapter->exists($path.'/taken.markdown'))->toBeFalse();
 });
+
+it('leaves the stored file unchanged when the driver output is rejected', function (string $title): void {
+    $driver = new class implements DriverContract
+    {
+        public function extensions(): array
+        {
+            return ['md'];
+        }
+
+        public function bodyColumn(): string
+        {
+            return 'content';
+        }
+
+        public function parse(string $contents): array
+        {
+            if (str_contains($contents, 'Unparseable')) {
+                throw FileParseException::invalidYaml('rejected');
+            }
+
+            if (str_contains($contents, 'Unstorable')) {
+                return ['title' => new DateTimeImmutable];
+            }
+
+            return new MarkdownDriver()->parse($contents);
+        }
+
+        public function body(string $contents): string
+        {
+            return new MarkdownDriver()->body($contents);
+        }
+
+        public function serialize(array $data): string
+        {
+            return new MarkdownDriver()->serialize($data);
+        }
+    };
+
+    app(DriverRegistry::class)->register('rejecting', $driver::class);
+
+    $model = new #[Driver('rejecting'), ContentPath('tests/content/__rejecting__')] class extends PaperModel {};
+    $path = base_path('tests/content/__rejecting__/hello.md');
+
+    $adapter = PaperFake::fake($model::class, ['hello' => ['title' => 'Hello']]);
+    $stored = $adapter->read($path);
+
+    $post = $model::find('hello');
+    $post->title = $title;
+
+    expect(fn (): bool => $post->save())->toThrow(FileParseException::class)
+        ->and($adapter->read($path))->toBe($stored);
+})->with(['Unparseable', 'Unstorable']);
