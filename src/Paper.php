@@ -23,6 +23,7 @@ use JacobJoergensen\LaravelPaper\Contracts\ScopeContract;
 use JacobJoergensen\LaravelPaper\Contracts\StorageAdapterContract;
 use JacobJoergensen\LaravelPaper\Exceptions\DuplicateSlugException;
 use JacobJoergensen\LaravelPaper\Exceptions\InvalidCollectionException;
+use JacobJoergensen\LaravelPaper\Exceptions\InvalidModelException;
 use JacobJoergensen\LaravelPaper\Exceptions\InvalidSlugException;
 use JacobJoergensen\LaravelPaper\Exceptions\StaleRecordException;
 use JacobJoergensen\LaravelPaper\Exceptions\UnsupportedConcurrencyException;
@@ -60,6 +61,13 @@ trait Paper
     public static function resetPaperState(): void
     {
         PaperQueryBuilder::forgetCache(static::class);
+    }
+
+    protected function initializePaper(): void
+    {
+        if (! $this instanceof PaperModel) {
+            throw InvalidModelException::missingContract(static::class);
+        }
     }
 
     /**

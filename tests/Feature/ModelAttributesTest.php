@@ -61,3 +61,8 @@ it('throws when resolving the driver of a model without the PaperModel interface
     expect(fn (): DriverContract => PaperQueryBuilder::driverFor(ContractlessPost::class))
         ->toThrow(InvalidModelException::class, ContractlessPost::class.' is not a Paper model');
 });
+
+it('rejects constructing a model that uses the Paper trait without the PaperModel interface', function (): void {
+    expect(fn (): ContractlessPost => new ContractlessPost)
+        ->toThrow(InvalidModelException::class, ContractlessPost::class.' is not a Paper model');
+});
