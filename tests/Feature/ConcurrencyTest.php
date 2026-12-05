@@ -122,6 +122,15 @@ it('takes a new version from refresh, so a stale model can write again', functio
         ->and(Post::find('__cc_test__refresh')->title)->toBe('Later');
 });
 
+it('keeps the version through serialization, so a cached model can write', function (): void {
+    ($this->write)('__cc_test__cached');
+
+    $post = unserialize(serialize(Post::find('__cc_test__cached')));
+    $post->title = 'Cached';
+
+    expect($post->save())->toBeTrue();
+});
+
 it('names the stored record when a renamed model has no version to check', function (): void {
     $post = new Post;
     $post->slug = '__cc_test__stored';

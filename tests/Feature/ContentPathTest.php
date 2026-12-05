@@ -3,7 +3,9 @@
 declare(strict_types=1);
 
 use JacobJoergensen\LaravelPaper\Attributes\ContentPath;
+use JacobJoergensen\LaravelPaper\Exceptions\StaleRecordException;
 use JacobJoergensen\LaravelPaper\PaperModel;
+use JacobJoergensen\LaravelPaper\Testing\PaperFake;
 use JacobJoergensen\LaravelPaper\Tests\Fixtures\ExtendedPost;
 use JacobJoergensen\LaravelPaper\Tests\Fixtures\Post;
 use JacobJoergensen\LaravelPaper\Tests\Fixtures\TenantPost;
@@ -24,6 +26,62 @@ it('resolves the content path per call so it can vary at runtime', function (): 
 
     expect($a->title)->toBe('Tenant A Hello')
         ->and($b->title)->toBe('Tenant B Hello');
+});
+
+it('rejects reading the body of a model after the content path changed', function (): void {
+    $post = TenantPost::find('hello');
+
+    TenantPost::$tenant = 'b';
+
+    expect(fn (): mixed => $post->content)->toThrow(StaleRecordException::class);
+});
+
+it('rejects saving a model after the content path changed', function (): void {
+    $root = dirname(__DIR__).'/content/tenants';
+
+    $adapter = PaperFake::fake(TenantPost::class, ['hello' => ['title' => 'Hello']]);
+    $contents = $adapter->read("$root/a/hello.md");
+    $adapter->seed("$root/b/hello.md", $contents, PaperFake::BASE_MTIME);
+
+    $post = TenantPost::find('hello');
+    $post->title = 'Changed';
+
+    TenantPost::$tenant = 'b';
+
+    expect(fn (): bool => $post->save())->toThrow(StaleRecordException::class)
+        ->and($adapter->read("$root/b/hello.md"))->toBe($contents);
+});
+
+it('rejects deleting a model after the content path changed, before any deleting listener runs', function (): void {
+    PaperFake::fake(TenantPost::class, ['hello' => ['title' => 'Hello']]);
+
+    $fired = false;
+    TenantPost::deleting(function () use (&$fired): void {
+        $fired = true;
+    });
+
+    $post = TenantPost::find('hello');
+
+    TenantPost::$tenant = 'b';
+
+    expect(fn (): bool => $post->delete())->toThrow(StaleRecordException::class)
+        ->and($fired)->toBeFalse();
+});
+
+it('rejects refreshing a model after the content path changed', function (): void {
+    $post = TenantPost::find('hello');
+
+    TenantPost::$tenant = 'b';
+
+    expect(fn (): mixed => $post->fresh())->toThrow(StaleRecordException::class);
+});
+
+it('rejects refreshing a collection after the content path changed', function (): void {
+    $posts = TenantPost::all();
+
+    TenantPost::$tenant = 'b';
+
+    expect(fn (): mixed => $posts->fresh())->toThrow(StaleRecordException::class);
 });
 
 it('uses an absolute content path as is', function (): void {

@@ -23,12 +23,17 @@ interface PaperModel
      *
      * @param  array<string, mixed>  $attributes
      */
-    public static function fromRecord(array $attributes, string $version, string $extension): static;
+    public static function fromRecord(array $attributes, string $version, string $extension, string $path): static;
 
     /**
      * @internal
      */
     public function setPaperCount(string $column, int $count): void;
+
+    /**
+     * @internal
+     */
+    public function guardPaperSource(): void;
 
     /**
      * @return array<string, PaperRelation<Model&PaperModel>>

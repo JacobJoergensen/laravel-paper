@@ -149,6 +149,8 @@ class PaperCollection extends Collection
         $storedKeys = [];
 
         foreach ($this as $model) {
+            $model->guardPaperSource();
+
             $key = $model->getRawOriginal($keyName) ?? $model->getAttribute($keyName);
 
             if ($model->exists && (is_string($key) || is_int($key))) {

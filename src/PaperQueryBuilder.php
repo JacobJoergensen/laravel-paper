@@ -2424,7 +2424,12 @@ final class PaperQueryBuilder
             $data[$column] = $record['mtime'];
         }
 
-        $model = $this->modelClass::fromRecord($data, $record['version'], $record['ext']);
+        $model = $this->modelClass::fromRecord(
+            $data,
+            $record['version'],
+            $record['ext'],
+            $this->source->path,
+        );
 
         $this->countRelations([$model]);
 

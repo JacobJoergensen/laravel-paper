@@ -46,14 +46,16 @@ use ReflectionNamedType;
  */
 trait Paper
 {
-    private ?string $paperExtension = null;
+    protected ?string $paperExtension = null;
 
-    private ?string $paperVersion = null;
+    protected ?string $paperPath = null;
+
+    protected ?string $paperVersion = null;
 
     /**
      * @var array<string, int>
      */
-    private array $paperCounts = [];
+    protected array $paperCounts = [];
 
     public static function resetPaperState(): void
     {
@@ -1052,13 +1054,14 @@ trait Paper
      *
      * @param  array<string, mixed>  $attributes
      */
-    public static function fromRecord(array $attributes, string $version, string $extension): static
+    public static function fromRecord(array $attributes, string $version, string $extension, string $path): static
     {
         $model = new static;
         $model->setRawAttributes(PaperCasts::fromStorage($model, $attributes), true);
         $model->exists = true;
         $model->paperVersion = $version;
         $model->paperExtension = $extension;
+        $model->paperPath = $path;
 
         return $model;
     }
@@ -1095,6 +1098,7 @@ trait Paper
         }
 
         PaperQueryBuilder::guardSlug($slug);
+        $this->guardPaperSource();
 
         $source = PaperQueryBuilder::sourceFor(static::class);
 
@@ -1207,6 +1211,8 @@ trait Paper
     {
         $manifest = app(PaperManifest::class);
 
+        $this->guardPaperSource();
+
         $source = PaperQueryBuilder::sourceFor(static::class);
         $driver = $source->driver;
         $adapter = $source->adapter;
@@ -1299,6 +1305,7 @@ trait Paper
 
         $this->exists = true;
         $this->paperVersion = $result->version;
+        $this->paperPath = $source->path;
 
         $written = $driver->parse($content);
 
@@ -1369,6 +1376,8 @@ trait Paper
         if (! $this->exists) {
             return null;
         }
+
+        $this->guardPaperSource();
 
         $names = is_string($with) ? [$with, ...$more] : $with;
 
@@ -1632,6 +1641,8 @@ trait Paper
             return false;
         }
 
+        $this->guardPaperSource();
+
         if ($this->fireModelEvent('deleting') === false) {
             return false;
         }
@@ -1709,6 +1720,8 @@ trait Paper
             return;
         }
 
+        $this->guardPaperSource();
+
         $source = PaperQueryBuilder::sourceFor(static::class);
         $filepath = $this->filePathFor($this->storedSlug());
 
@@ -1717,6 +1730,18 @@ trait Paper
 
         $this->attributes[$column] = $attributes[$column];
         $this->original[$column] = $attributes[$column];
+    }
+
+    /**
+     * @internal
+     */
+    public function guardPaperSource(): void
+    {
+        $activePath = PaperQueryBuilder::sourceFor(static::class)->path;
+
+        if ($this->paperPath !== null && $this->paperPath !== $activePath) {
+            throw StaleRecordException::sourceChanged($this->storedSlug(), $this->paperPath, $activePath);
+        }
     }
 
     private function storedSlug(): string
