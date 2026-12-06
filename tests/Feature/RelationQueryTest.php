@@ -3,8 +3,10 @@
 declare(strict_types=1);
 
 use JacobJoergensen\LaravelPaper\PaperQueryBuilder;
+use JacobJoergensen\LaravelPaper\Testing\PaperFake;
 use JacobJoergensen\LaravelPaper\Tests\Fixtures\Author;
 use JacobJoergensen\LaravelPaper\Tests\Fixtures\Post;
+use JacobJoergensen\LaravelPaper\Tests\Fixtures\Topic;
 
 beforeEach(function (): void {
     Post::resetPaperState();
@@ -56,13 +58,43 @@ it('ors each relation filter onto an existing condition', function (): void {
         ->toBe(['hello-world', 'second-post']);
 });
 
-it('rejects a dot-nested relation name', function (): void {
-    expect(fn () => Author::has('posts.author'))->toThrow(InvalidArgumentException::class);
+it('filters through a dot-nested relation, constraining the last one', function (): void {
+    PaperFake::fake(Topic::class, [
+        'php' => ['topic_slugs' => ['laravel']],
+        'laravel' => ['topic_slugs' => ['pest']],
+        'pest' => ['topic_slugs' => []],
+    ]);
+
+    $pest = fn (PaperQueryBuilder $query): PaperQueryBuilder => $query->where('slug', 'pest');
+    $php = fn (PaperQueryBuilder $query): PaperQueryBuilder => $query->where('slug', 'php');
+
+    expect(Topic::whereHas('links.links', $pest)->get()->pluck('slug')->all())->toBe(['php'])
+        ->and(Topic::whereHas('links.links', $php)->get())->toBeEmpty();
 });
 
-it('rejects an unknown relation before the query runs', function (): void {
-    expect(fn () => Author::where('slug', 'nobody')->has('missing'))->toThrow(BadMethodCallException::class, 'does not exist');
+it('applies the count to the last relation of a dot-nested path', function (): void {
+    PaperFake::fake(Topic::class, [
+        'php' => ['topic_slugs' => ['laravel']],
+        'laravel' => ['topic_slugs' => ['pest', 'php']],
+        'pest' => ['topic_slugs' => ['php']],
+    ]);
+
+    expect(Topic::has('links.links', '>=', 2)->get()->pluck('slug')->all())->toBe(['php']);
 });
+
+it('excludes parents that have any nested match with doesntHave on a dot-nested path', function (): void {
+    PaperFake::fake(Topic::class, [
+        'php' => ['topic_slugs' => ['laravel']],
+        'laravel' => ['topic_slugs' => ['pest']],
+        'pest' => ['topic_slugs' => []],
+    ]);
+
+    expect(Topic::doesntHave('links.links')->get()->pluck('slug')->all())->toBe(['laravel', 'pest']);
+});
+
+it('rejects an unknown relation before the query runs', function (string $relation): void {
+    expect(fn () => Author::where('slug', 'nobody')->has($relation))->toThrow(BadMethodCallException::class, 'does not exist');
+})->with(['missing', 'posts.missing']);
 
 it('rejects an unsupported count operator', function (): void {
     expect(fn () => Author::has('posts', '=>'))->toThrow(InvalidArgumentException::class, 'Unsupported where operator');

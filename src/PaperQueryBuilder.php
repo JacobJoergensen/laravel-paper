@@ -924,15 +924,25 @@ final class PaperQueryBuilder
         int $count,
         string $boolean,
     ): static {
-        if (str_contains($relation, '.')) {
-            throw new InvalidArgumentException(
-                sprintf("Nested relation '%s' is not supported; constrain it with a closure instead.", $relation)
-            );
-        }
-
         $this->guardOperator($operator);
 
-        self::relationFor($this->model(), $relation);
+        $model = $this->model();
+
+        foreach (explode('.', $relation) as $name) {
+            $relatedClass = self::relationFor($model, $name)->relatedClass;
+            $model = new $relatedClass;
+        }
+
+        if (str_contains($relation, '.')) {
+            [$outer, $inner] = explode('.', $relation, 2);
+            $doesntHave = $operator === '<' && $count === 1;
+
+            $nested = $doesntHave
+                ? fn (self $query): self => $query->has($inner, '>=', 1, 'and', $constraint)
+                : fn (self $query): self => $query->has($inner, $operator, $count, 'and', $constraint);
+
+            return $this->addHasWhere($outer, $nested, $doesntHave ? '<' : '>=', 1, $boolean);
+        }
 
         $this->wheres[] = [
             'type' => 'has',
