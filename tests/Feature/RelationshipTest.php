@@ -50,6 +50,20 @@ it('queries a hasMany relation, scoped to its parent', function (): void {
         ->and($author->posts()->query()->where('published', false)->get())->toBeEmpty();
 });
 
+it('picks the lowest slug for a hasOne when several records match, lazily or eagerly', function (): void {
+    PaperFake::fake(Post::class, [
+        'second' => ['title' => 'Second', 'author_slug' => 'john-doe'],
+        'first' => ['title' => 'First', 'author_slug' => 'john-doe'],
+    ]);
+
+    expect(Author::find('john-doe')->firstPost?->slug)->toBe('first')
+        ->and(Author::with('firstPost')->find('john-doe')->firstPost?->slug)->toBe('first');
+});
+
+it('eager loads null for a hasOne when no record matches', function (): void {
+    expect(Author::with('firstPost')->find('jane-doe')->firstPost)->toBeNull();
+});
+
 it('resolves a belongsTo on property access and holds on to the result', function (): void {
     $post = Post::find('hello-world');
 

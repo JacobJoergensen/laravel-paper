@@ -33,6 +33,7 @@ use JacobJoergensen\LaravelPaper\Relations\BelongsToManyPaper;
 use JacobJoergensen\LaravelPaper\Relations\BelongsToPaper;
 use JacobJoergensen\LaravelPaper\Relations\HasManyPaper;
 use JacobJoergensen\LaravelPaper\Relations\HasManyPaperByList;
+use JacobJoergensen\LaravelPaper\Relations\HasOnePaper;
 use JacobJoergensen\LaravelPaper\Relations\PaperRelation;
 use JacobJoergensen\LaravelPaper\StorageAdapters\BestEffortWriter;
 use JacobJoergensen\LaravelPaper\StorageAdapters\ConditionalWriteStatus;
@@ -1471,6 +1472,19 @@ trait Paper
         $foreignKey ??= Str::snake(class_basename(static::class)).'_slug';
 
         return new HasManyPaper($this, $related, $foreignKey);
+    }
+
+    /**
+     * @template TRelated of Model&PaperModel
+     *
+     * @param  class-string<TRelated>  $related
+     * @return HasOnePaper<TRelated>
+     */
+    protected function hasOnePaper(string $related, ?string $foreignKey = null): HasOnePaper
+    {
+        $foreignKey ??= Str::snake(class_basename(static::class)).'_slug';
+
+        return new HasOnePaper($this, $related, $foreignKey);
     }
 
     /**

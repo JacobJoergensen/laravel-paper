@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+* Added `hasOnePaper` for one-to-one relations; the lowest slug wins when several records match
 * Fixed `save` and `delete` failing on a model that uses the `Paper` trait and declares a `writer` method
 * Fixed `InvalidModelException` not being thrown for a model with the `Paper` trait but no `PaperModel` interface
 * Fixed a loaded model reading and writing another content path after `getContentPath` changed
