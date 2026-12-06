@@ -115,7 +115,10 @@ final class PaperManifest
             return $this->memo[$key];
         }
 
-        $file = $this->opcache ? $this->compiledFile($key) : null;
+        $generation = $this->opcache ? $this->cache->get($key.':generation') : null;
+        $file = $this->compiledPath !== null && is_string($generation)
+            ? $this->compiledPrefix($key).$generation.'.php'
+            : null;
         $compiled = $file !== null ? @include $file : null;
 
         if (is_array($compiled)) {
@@ -175,17 +178,6 @@ final class PaperManifest
 
             @unlink($file);
         }
-    }
-
-    private function compiledFile(string $key): ?string
-    {
-        $generation = $this->cache->get($key.':generation');
-
-        if ($this->compiledPath === null || ! is_string($generation)) {
-            return null;
-        }
-
-        return $this->compiledPrefix($key).$generation.'.php';
     }
 
     private function compiledPrefix(string $key): string
@@ -257,9 +249,10 @@ final class PaperManifest
     private function entries(ContentSource $source, array $index, array $cached): array
     {
         $entries = [];
+        $parsedAt = now()->getTimestamp();
 
         foreach ($index as $slug => $info) {
-            $entry = $this->entryFor($source, (string) $slug, $cached[$slug] ?? null, $info);
+            $entry = $this->entryFor($source, (string) $slug, $cached[$slug] ?? null, $info, $parsedAt);
 
             if ($entry !== null) {
                 $entries[$slug] = $entry;
@@ -279,7 +272,7 @@ final class PaperManifest
             }
 
             $info = ['path' => $path, 'mtime' => $mtime, 'ext' => $cachedEntry['ext']];
-            $entry = $this->entryFor($source, (string) $slug, $cachedEntry, $info);
+            $entry = $this->entryFor($source, (string) $slug, $cachedEntry, $info, $parsedAt);
 
             if ($entry !== null) {
                 $entries[$slug] = $entry;
@@ -296,8 +289,13 @@ final class PaperManifest
      * @param  ManifestFile  $info
      * @return ManifestEntry|null
      */
-    private function entryFor(ContentSource $source, string $slug, ?array $existing, array $info): ?array
-    {
+    private function entryFor(
+        ContentSource $source,
+        string $slug,
+        ?array $existing,
+        array $info,
+        int $parsedAt,
+    ): ?array {
         if ($this->fresh($existing, $info)) {
             return $existing;
         }
@@ -312,21 +310,13 @@ final class PaperManifest
             return null;
         }
 
-        $data = $this->parse($source->driver, $info['path'], $read['contents']);
-
-        return $this->entry($source->driver, $slug, $info, $data, $read['version']);
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function parse(DriverContract $driver, string $path, string $contents): array
-    {
         try {
-            return $driver->parse($contents);
+            $data = $source->driver->parse($read['contents']);
         } catch (FileParseException $e) {
-            throw FileParseException::inFile($path, $e);
+            throw FileParseException::inFile($info['path'], $e);
         }
+
+        return $this->entry($source->driver, $slug, $info, $data, $read['version'], $parsedAt);
     }
 
     /**
@@ -373,6 +363,7 @@ final class PaperManifest
         }
 
         $parsed = [];
+        $parsedAt = now()->getTimestamp();
 
         foreach ($slugs as $slug) {
             $info = $index[$slug] ?? null;
@@ -384,7 +375,7 @@ final class PaperManifest
             $existing = $cached[$slug] ?? null;
 
             if (! $this->fresh($existing, $info)) {
-                $existing = $this->entryFor($source, $slug, $existing, $info);
+                $existing = $this->entryFor($source, $slug, $existing, $info, $parsedAt);
 
                 if ($existing === null) {
                     continue;
@@ -441,9 +432,10 @@ final class PaperManifest
         ];
 
         $key = $this->key($source);
+        $parsedAt = now()->getTimestamp();
 
-        $this->mutate($key, function (array $entries) use ($source, $slug, $info, $data, $version): array {
-            $entries[$slug] = $this->entry($source->driver, $slug, $info, $data, $version);
+        $this->mutate($key, function (array $entries) use ($source, $slug, $info, $data, $version, $parsedAt): array {
+            $entries[$slug] = $this->entry($source->driver, $slug, $info, $data, $version, $parsedAt);
 
             ksort($entries, SORT_STRING);
 
@@ -456,12 +448,18 @@ final class PaperManifest
      * @param  array<string, mixed>  $data
      * @return ManifestEntry
      */
-    private function entry(DriverContract $driver, string $slug, array $info, array $data, string $version): array
-    {
+    private function entry(
+        DriverContract $driver,
+        string $slug,
+        array $info,
+        array $data,
+        string $version,
+        int $parsedAt,
+    ): array {
         return [
             'slug' => $slug,
             'mtime' => $info['mtime'],
-            'parsed' => now()->getTimestamp(),
+            'parsed' => $parsedAt,
             'ext' => $info['ext'],
             'data' => $this->storable($driver, $info['path'], $data),
             'version' => $version,

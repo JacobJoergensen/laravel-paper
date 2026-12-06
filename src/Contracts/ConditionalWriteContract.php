@@ -18,13 +18,9 @@ interface ConditionalWriteContract
      */
     public function createIfMissing(string $path, string $contents, array $conflicts = []): ConditionalWriteResult;
 
-    /**
-     * @param  ?string  $version  null writes without checking
-     */
     public function replaceIf(string $path, string $contents, ?string $version): ConditionalWriteResult;
 
     /**
-     * @param  ?string  $version  null moves without checking
      * @param  list<string>  $conflicts
      */
     public function moveIf(
@@ -35,8 +31,5 @@ interface ConditionalWriteContract
         array $conflicts = [],
     ): ConditionalWriteResult;
 
-    /**
-     * @param  ?string  $version  null deletes without checking
-     */
     public function deleteIf(string $path, ?string $version): ConditionalWriteResult;
 }

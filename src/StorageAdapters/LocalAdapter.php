@@ -151,7 +151,16 @@ final readonly class LocalAdapter implements ConditionalWriteContract, StorageAd
     {
         $this->files->ensureDirectoryExists($this->lockDirectory);
 
-        $lockOrder = array_unique(array_map($this->lockFile(...), $paths));
+        $lockOrder = [];
+
+        foreach ($paths as $path) {
+            $normalized = str_replace('\\', '/', $path);
+            $extension = pathinfo($normalized, PATHINFO_EXTENSION);
+            $record = $extension === '' ? $normalized : substr($normalized, 0, -(strlen($extension) + 1));
+            $lockOrder[] = $this->lockDirectory.'/'.hash('sha256', mb_strtolower($record)).'.lock';
+        }
+
+        $lockOrder = array_unique($lockOrder);
         sort($lockOrder);
 
         $handles = [];
@@ -178,15 +187,6 @@ final readonly class LocalAdapter implements ConditionalWriteContract, StorageAd
                 fclose($handle);
             }
         }
-    }
-
-    private function lockFile(string $path): string
-    {
-        $normalized = str_replace('\\', '/', $path);
-        $extension = pathinfo($normalized, PATHINFO_EXTENSION);
-        $record = $extension === '' ? $normalized : substr($normalized, 0, -(strlen($extension) + 1));
-
-        return $this->lockDirectory.'/'.hash('sha256', mb_strtolower($record)).'.lock';
     }
 
     public function exists(string $path): bool

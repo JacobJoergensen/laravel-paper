@@ -54,13 +54,10 @@ final readonly class MarkdownDriver implements DriverContract
             ? substr($contents, strlen(self::BYTE_ORDER_MARK))
             : $contents;
 
-        if (preg_match(self::FRONTMATTER, $contents, $match) !== 1) {
-            return ['matter' => null, 'body' => rtrim(ltrim($contents, "\r\n"))];
-        }
+        $matched = preg_match(self::FRONTMATTER, $contents, $match) === 1;
+        $body = $matched ? substr($contents, strlen($match[0])) : $contents;
 
-        $body = substr($contents, strlen($match[0]));
-
-        return ['matter' => $match['matter'], 'body' => rtrim(ltrim($body, "\r\n"))];
+        return ['matter' => $matched ? $match['matter'] : null, 'body' => rtrim(ltrim($body, "\r\n"))];
     }
 
     /**

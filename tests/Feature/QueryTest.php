@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\MultipleRecordsFoundException;
 use Illuminate\Pagination\Paginator;
@@ -315,16 +316,26 @@ it('plucks a column from every record in slug order', function (): void {
     expect(Post::pluck('title')->all())->toBe(['Draft Post', 'Hello World', 'Second Post']);
 });
 
+it('plucks only the records inside the limit and offset', function (): void {
+    $slugs = Post::where('published', true)->orderBy('order')->offset(1)->limit(1)->pluck('slug')->all();
+
+    expect($slugs)->toBe(['second-post']);
+});
+
 it('counts every matching post regardless of limit and offset', function (): void {
     expect(Post::query()->limit(1)->offset(1)->count())->toBe(3)
         ->and(Post::where('published', true)->limit(1)->offset(1)->count())->toBe(2);
 });
 
-it('checks existence past the offset and within the limit', function (): void {
-    expect(Post::query()->offset(3)->exists())->toBeFalse()
-        ->and(Post::query()->offset(2)->exists())->toBeTrue()
-        ->and(Post::query()->limit(0)->exists())->toBeFalse();
-});
+it('checks existence past the offset and within the limit', function (Closure $query, int $count): void {
+    expect($query()->offset($count)->exists())->toBeFalse()
+        ->and($query()->offset($count - 1)->exists())->toBeTrue()
+        ->and($query()->limit(0)->exists())->toBeFalse();
+})->with([
+    'every record' => [fn (): PaperQueryBuilder => Post::query(), 3],
+    'filtered records' => [fn (): PaperQueryBuilder => Post::where('published', true), 2],
+    'records filtered on a cast column' => [fn (): PaperQueryBuilder => Post::whereNotNull('tags'), 1],
+]);
 
 it('reports that no posts match a condition nothing meets', function (): void {
     $result = Post::where('slug', 'does-not-exist')->doesntExist();
@@ -552,10 +563,10 @@ it('filters with whereNull and whereNotNull', function (): void {
         ->and(Post::whereNotNull('author_slug')->count())->toBe(1);
 });
 
-it('treats a column as null when its cast or accessor turns the value into null', function (Post $model): void {
-    expect($model::whereNull('title')->count())->toBe(3);
+it('treats a column as null when its cast or accessor turns the value into null', function (Post $model, string $column): void {
+    expect($model::whereNull($column)->count())->toBe(3);
 })->with([
-    'array cast' => fn (): Post => new class extends Post
+    'array cast' => [fn (): Post => new class extends Post
     {
         /**
          * @return array<string, string>
@@ -564,8 +575,8 @@ it('treats a column as null when its cast or accessor turns the value into null'
         {
             return ['title' => 'array'];
         }
-    },
-    'accessor over a built-in cast' => fn (): Post => new class extends Post
+    }, 'title'],
+    'accessor over a built-in cast' => [fn (): Post => new class extends Post
     {
         /**
          * @return array<string, string>
@@ -579,7 +590,25 @@ it('treats a column as null when its cast or accessor turns the value into null'
         {
             return null;
         }
-    },
+    }, 'title'],
+    'attribute accessor on a snake_case column' => [fn (): Post => new class extends Post
+    {
+        /**
+         * @return array<string, string>
+         */
+        protected function casts(): array
+        {
+            return ['author_slug' => 'string'];
+        }
+
+        /**
+         * @return Attribute<null, never>
+         */
+        protected function authorSlug(): Attribute
+        {
+            return Attribute::get(fn (): null => null);
+        }
+    }, 'author_slug'],
 ]);
 
 it('filters with whereContains on an array field', function (): void {

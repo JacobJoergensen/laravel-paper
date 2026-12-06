@@ -242,12 +242,12 @@ final class PaperQueryBuilder
     {
         $resolved = self::resolveFor($modelClass);
 
-        return new ContentSource(
-            $resolved['adapter'],
-            $resolved['driver'],
-            self::contentPathFor($modelClass),
-            $resolved['nested'],
-        );
+        $declared = new $modelClass()->getContentPath();
+        $path = rtrim($declared, '/\\');
+        $isAbsolute = preg_match('~^([A-Za-z]:)?[/\\\\]~', $path) === 1;
+        $contentPath = $resolved['usesDisk'] || $isAbsolute ? $path : base_path($path);
+
+        return new ContentSource($resolved['adapter'], $resolved['driver'], $contentPath, $resolved['nested']);
     }
 
     /**
@@ -289,20 +289,6 @@ final class PaperQueryBuilder
         }
 
         return $resolved;
-    }
-
-    /**
-     * @param  class-string<PaperModel>  $modelClass
-     */
-    private static function contentPathFor(string $modelClass): string
-    {
-        $usesDisk = self::resolveFor($modelClass)['usesDisk'];
-
-        $declared = new $modelClass()->getContentPath();
-        $path = rtrim($declared, '/\\');
-        $isAbsolute = preg_match('~^([A-Za-z]:)?[/\\\\]~', $path) === 1;
-
-        return $usesDisk || $isAbsolute ? $path : base_path($path);
     }
 
     /**
@@ -594,8 +580,6 @@ final class PaperQueryBuilder
         $collection = $this->model()->newCollection($models);
 
         $this->loadResults($models);
-
-        $collection->each($this->fireRetrieved(...));
 
         return $collection;
     }
@@ -1102,10 +1086,10 @@ final class PaperQueryBuilder
     /**
      * @param  array<int, scalar>  $values
      */
-    public function whereIn(string $column, array $values, string $boolean = 'and'): static
+    public function whereIn(string $column, array $values, string $boolean = 'and', bool $not = false): static
     {
         $this->wheres[] = [
-            'type' => 'in',
+            'type' => $not ? 'notIn' : 'in',
             'column' => $column,
             'values' => $values,
             'boolean' => $boolean,
@@ -1127,14 +1111,7 @@ final class PaperQueryBuilder
      */
     public function whereNotIn(string $column, array $values, string $boolean = 'and'): static
     {
-        $this->wheres[] = [
-            'type' => 'notIn',
-            'column' => $column,
-            'values' => $values,
-            'boolean' => $boolean,
-        ];
-
-        return $this;
+        return $this->whereIn($column, $values, $boolean, true);
     }
 
     /**
@@ -1167,9 +1144,10 @@ final class PaperQueryBuilder
         string $value,
         bool $caseSensitive = false,
         string $boolean = 'and',
+        bool $not = false,
     ): static {
         $this->wheres[] = [
-            'type' => 'like',
+            'type' => $not ? 'notLike' : 'like',
             'column' => $column,
             'value' => $value,
             'caseSensitive' => $caseSensitive,
@@ -1190,15 +1168,7 @@ final class PaperQueryBuilder
         bool $caseSensitive = false,
         string $boolean = 'and',
     ): static {
-        $this->wheres[] = [
-            'type' => 'notLike',
-            'column' => $column,
-            'value' => $value,
-            'caseSensitive' => $caseSensitive,
-            'boolean' => $boolean,
-        ];
-
-        return $this;
+        return $this->whereLike($column, $value, $caseSensitive, $boolean, true);
     }
 
     public function orWhereNotLike(string $column, string $value, bool $caseSensitive = false): static
@@ -1422,12 +1392,12 @@ final class PaperQueryBuilder
     /**
      * @param  array{0: scalar, 1: scalar}  $values
      */
-    public function whereBetween(string $column, array $values, string $boolean = 'and'): static
+    public function whereBetween(string $column, array $values, string $boolean = 'and', bool $not = false): static
     {
         $this->guardBounds($values);
 
         $this->wheres[] = [
-            'type' => 'between',
+            'type' => $not ? 'notBetween' : 'between',
             'column' => $column,
             'values' => $values,
             'boolean' => $boolean,
@@ -1449,16 +1419,7 @@ final class PaperQueryBuilder
      */
     public function whereNotBetween(string $column, array $values, string $boolean = 'and'): static
     {
-        $this->guardBounds($values);
-
-        $this->wheres[] = [
-            'type' => 'notBetween',
-            'column' => $column,
-            'values' => $values,
-            'boolean' => $boolean,
-        ];
-
-        return $this;
+        return $this->whereBetween($column, $values, $boolean, true);
     }
 
     /**
@@ -1746,13 +1707,13 @@ final class PaperQueryBuilder
             return $this->limitValue !== 0 && count($this->scanSlugs()) > $this->offsetValue;
         }
 
-        $unbounded = $this->limitValue === null && $this->offsetValue === 0;
+        if ($this->pushDown()) {
+            $matches = $this->records()->filter(fn (array $record): bool => $this->recordMatches($record));
 
-        if ($unbounded && $this->pushDown()) {
-            return $this->records()->contains(fn (array $record): bool => $this->recordMatches($record));
+            return $this->applyLimits($matches)->isNotEmpty();
         }
 
-        return $this->lazyModels()->isNotEmpty();
+        return $this->yieldUnordered()->valid();
     }
 
     public function doesntExist(): bool
@@ -1939,14 +1900,10 @@ final class PaperQueryBuilder
      */
     public function pluck(string $column, ?string $key = null): Collection
     {
-        $unconstrained = $this->allWheres() === []
-            && $this->allOrders() === []
-            && ! $this->ordersRandomly()
-            && $this->limitValue === null
-            && $this->offsetValue === 0;
+        $records = $key === null && $this->columnSafe($column) ? $this->parseFreeRecords() : null;
 
-        if ($key === null && $unconstrained && $this->columnSafe($column)) {
-            return $this->records()->map(fn (array $record): mixed => $this->recordValue($record, $column));
+        if ($records !== null) {
+            return $this->applyLimits($records)->map(fn (array $record): mixed => $this->recordValue($record, $column));
         }
 
         $value = fn (Model $model): mixed => $this->attribute($model, $column);
@@ -2015,7 +1972,6 @@ final class PaperQueryBuilder
             }
 
             $this->loadResults($items->all());
-            $items->each($this->fireRetrieved(...));
 
             return new LengthAwarePaginator($items, $total, $perPage, $page, [
                 'path' => Paginator::resolveCurrentPath(),
@@ -2041,10 +1997,11 @@ final class PaperQueryBuilder
                     ->take($perPage + 1)
                     ->map(fn (array $record) => $this->hydrate($record))
                     ->values()
-                : $this->lazyModels()->skip($offset)->take($perPage + 1)->collect();
+                : new LazyCollection($this->yieldModels(...))->skip($offset)
+                    ->take($perPage + 1)
+                    ->collect();
 
             $this->loadResults($items->all());
-            $items->each($this->fireRetrieved(...));
 
             return new Paginator($items, $perPage, $page, [
                 'path' => Paginator::resolveCurrentPath(),
@@ -2082,8 +2039,6 @@ final class PaperQueryBuilder
         $models = $this->getModels();
 
         $this->loadResults($models->all());
-
-        $models->each($this->fireRetrieved(...));
 
         return $models;
     }
@@ -2136,22 +2091,12 @@ final class PaperQueryBuilder
     }
 
     /**
-     * @param  array<array-key, mixed>  $wheres
+     * @param  list<Where>  $wheres
      */
     private function hasRelationWhere(array $wheres): bool
     {
         foreach ($wheres as $where) {
-            if (! is_array($where)) {
-                continue;
-            }
-
-            if (($where['type'] ?? null) === 'has') {
-                return true;
-            }
-
-            $nested = $where['wheres'] ?? [];
-
-            if (is_array($nested) && $this->hasRelationWhere($nested)) {
+            if ($where['type'] === 'has' || $this->hasRelationWhere($where['wheres'] ?? [])) {
                 return true;
             }
         }
@@ -2180,12 +2125,13 @@ final class PaperQueryBuilder
     private function hasCastOrMutator(Model $model, string $column): bool
     {
         return $model->hasCast($column)
+            || in_array($column, $model->getDates(), true)
             || $model->hasGetMutator($column)
             || $model->hasAttributeGetMutator($column);
     }
 
     /**
-     * @param  array<array-key, mixed>  $wheres
+     * @param  list<Where>  $wheres
      * @return list<string>
      */
     private function whereColumns(array $wheres): array
@@ -2194,26 +2140,17 @@ final class PaperQueryBuilder
         $columns = [];
 
         foreach ($wheres as $where) {
-            if (! is_array($where)) {
-                continue;
-            }
-
-            if (($where['type'] ?? null) === 'group') {
-                $nested = $where['wheres'] ?? [];
-
-                if (is_array($nested)) {
-                    $columns = [...$columns, ...$this->whereColumns($nested)];
-                }
-            } elseif (($where['type'] ?? null) === 'has') {
-                continue;
-            } elseif (isset($where['column']) && is_string($where['column'])) {
+            if ($where['type'] === 'group') {
+                $columns = [...$columns, ...$this->whereColumns($where['wheres'] ?? [])];
+            } elseif (isset($where['column'])) {
                 $column = $where['column'];
-                $nullCheck = in_array($where['type'] ?? null, ['null', 'notNull'], true);
+                $nullCheck = in_array($where['type'], ['null', 'notNull'], true);
                 $cast = $model->getCasts()[$column] ?? null;
                 $castType = is_string($cast) ? explode(':', $cast, 2)[0] : null;
 
                 $keepsNull = in_array($castType, self::NULL_KEEPING_CASTS, true)
                     && ! $model->hasGetMutator($column)
+                    && ! $model->hasAttributeGetMutator($column)
                     && $this->storedAsIs($column);
 
                 if ($nullCheck && $keepsNull) {
@@ -2222,7 +2159,7 @@ final class PaperQueryBuilder
 
                 $columns[] = $column;
 
-                if (isset($where['second']) && is_string($where['second'])) {
+                if (isset($where['second'])) {
                     $columns[] = $where['second'];
                 }
             }
@@ -2237,6 +2174,16 @@ final class PaperQueryBuilder
     private function columnValues(string $column): array
     {
         $values = [];
+
+        if ($this->columnSafe($column) && ($this->allWheres() === [] || $this->pushDown())) {
+            foreach ($this->records() as $record) {
+                if ($this->recordMatches($record)) {
+                    $values[] = $this->recordValue($record, $column);
+                }
+            }
+
+            return $values;
+        }
 
         foreach ($this->matchingModels() as $model) {
             $values[] = $this->attribute($model, $column);
@@ -2279,8 +2226,6 @@ final class PaperQueryBuilder
                 $this->loadResults($models);
 
                 foreach ($models as $model) {
-                    $this->fireRetrieved($model);
-
                     yield $model;
                 }
             }
@@ -2343,14 +2288,6 @@ final class PaperQueryBuilder
 
             return true;
         });
-    }
-
-    /**
-     * @return LazyCollection<int, TModel>
-     */
-    private function lazyModels(): LazyCollection
-    {
-        return new LazyCollection($this->yieldModels(...));
     }
 
     /**
@@ -2779,6 +2716,10 @@ final class PaperQueryBuilder
         }
 
         $this->eagerLoadRelations($models);
+
+        foreach ($models as $model) {
+            $this->fireRetrieved($model);
+        }
     }
 
     /**
@@ -3131,10 +3072,6 @@ final class PaperQueryBuilder
      */
     private function evaluateBetween(mixed $value, array $values): bool
     {
-        if ($values === []) {
-            return false;
-        }
-
         return $value >= reset($values) && $value <= end($values);
     }
 }

@@ -120,25 +120,20 @@ abstract class PaperCommand extends Command
                 continue;
             }
 
-            $class = $this->classFromFile($files, $file->getPathname());
+            $contents = $files->get($file->getPathname());
 
-            if ($class !== null && $this->isPaperModel($class)) {
+            if (preg_match('/^namespace\s+([^;\s]+)\s*;/m', $contents, $matches) !== 1) {
+                continue;
+            }
+
+            $class = $matches[1].'\\'.$file->getFilenameWithoutExtension();
+
+            if ($this->isPaperModel($class)) {
                 $models[] = $class;
             }
         }
 
         return $models;
-    }
-
-    private function classFromFile(Filesystem $files, string $path): ?string
-    {
-        $contents = $files->get($path);
-
-        if (preg_match('/^namespace\s+([^;\s]+)\s*;/m', $contents, $matches) !== 1) {
-            return null;
-        }
-
-        return $matches[1].'\\'.pathinfo($path, PATHINFO_FILENAME);
     }
 
     /**

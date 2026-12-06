@@ -18,9 +18,6 @@ use JacobJoergensen\LaravelPaper\PaperQueryBuilder;
  */
 final readonly class BelongsToManyPaper extends PaperRelation
 {
-    /**
-     * @return PaperQueryBuilder<TRelated>
-     */
     public function query(): PaperQueryBuilder
     {
         $slugs = $this->referencedKeys($this->parent);
@@ -34,13 +31,11 @@ final readonly class BelongsToManyPaper extends PaperRelation
     public function getResults(): Collection
     {
         $related = $this->keyed($this->query()->get());
+        $ordered = $this->inListOrder($this->referencedKeys($this->parent), $related);
 
-        return $this->inListOrder($this->parent, $related);
+        return $this->relatedModel()->newCollection($ordered);
     }
 
-    /**
-     * @return callable(Model): int
-     */
     public function counter(?Closure $constraint): callable
     {
         $query = PaperQueryBuilder::forModel($this->relatedClass);
@@ -49,13 +44,7 @@ final readonly class BelongsToManyPaper extends PaperRelation
             $constraint($query);
         }
 
-        $existing = [];
-
-        foreach ($query->pluck($this->relatedKeyName()) as $key) {
-            if (is_string($key) || is_int($key)) {
-                $existing[$key] = true;
-            }
-        }
+        $existing = $this->existingKeys($query);
 
         return function (Model $parent) use ($existing): int {
             $slugs = $this->referencedKeys($parent);
@@ -64,16 +53,15 @@ final readonly class BelongsToManyPaper extends PaperRelation
         };
     }
 
-    /**
-     * @param  Collection<int, Model>  $parents
-     * @param  ?Closure(PaperQueryBuilder<TRelated>): mixed  $constraint
-     */
     public function eagerLoad(Collection $parents, string $relationName, ?Closure $constraint): void
     {
         $slugs = [];
+        $keysByParent = [];
 
-        foreach ($parents as $parent) {
-            foreach ($this->referencedKeys($parent) as $slug) {
+        foreach ($parents as $index => $parent) {
+            $keysByParent[$index] = $this->referencedKeys($parent);
+
+            foreach ($keysByParent[$index] as $slug) {
                 $slugs[$slug] = true;
             }
         }
@@ -91,8 +79,12 @@ final readonly class BelongsToManyPaper extends PaperRelation
             $related = $this->keyed($query->get());
         }
 
-        foreach ($parents as $parent) {
-            $parent->setRelation($relationName, $this->inListOrder($parent, $related));
+        $relatedModel = $this->relatedModel();
+
+        foreach ($parents as $index => $parent) {
+            $ordered = $this->inListOrder($keysByParent[$index], $related);
+
+            $parent->setRelation($relationName, $relatedModel->newCollection($ordered));
         }
     }
 
@@ -113,16 +105,17 @@ final readonly class BelongsToManyPaper extends PaperRelation
     }
 
     /**
+     * @param  list<int|string>  $keys
      * @param  array<int|string, TRelated>  $related
-     * @return Collection<int, TRelated>
+     * @return list<TRelated>
      */
-    private function inListOrder(Model $parent, array $related): Collection
+    private function inListOrder(array $keys, array $related): array
     {
-        $ordered = $this->newCollection();
+        $ordered = [];
 
-        foreach ($this->referencedKeys($parent) as $slug) {
+        foreach ($keys as $slug) {
             if (isset($related[$slug])) {
-                $ordered->push($related[$slug]);
+                $ordered[] = $related[$slug];
             }
         }
 

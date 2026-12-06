@@ -18,9 +18,6 @@ use JacobJoergensen\LaravelPaper\PaperQueryBuilder;
  */
 final readonly class BelongsToPaper extends PaperRelation
 {
-    /**
-     * @return PaperQueryBuilder<TRelated>
-     */
     public function query(): PaperQueryBuilder
     {
         $key = $this->keyOf($this->parent, $this->foreignKey);
@@ -37,37 +34,23 @@ final readonly class BelongsToPaper extends PaperRelation
         return $this->query()->first();
     }
 
-    /**
-     * @return callable(Model): int
-     */
     public function counter(?Closure $constraint): callable
     {
-        $relatedKey = $this->relatedKeyName();
         $query = PaperQueryBuilder::forModel($this->relatedClass);
 
         if ($constraint !== null) {
             $constraint($query);
         }
 
-        $keys = [];
+        $existing = $this->existingKeys($query);
 
-        foreach ($query->pluck($relatedKey) as $key) {
-            if (is_string($key) || is_int($key)) {
-                $keys[$key] = true;
-            }
-        }
-
-        return function (Model $parent) use ($keys): int {
+        return function (Model $parent) use ($existing): int {
             $key = $this->keyOf($parent, $this->foreignKey);
 
-            return $key !== null && isset($keys[$key]) ? 1 : 0;
+            return $key !== null && isset($existing[$key]) ? 1 : 0;
         };
     }
 
-    /**
-     * @param  Collection<int, Model>  $parents
-     * @param  ?Closure(PaperQueryBuilder<TRelated>): mixed  $constraint
-     */
     public function eagerLoad(Collection $parents, string $relationName, ?Closure $constraint): void
     {
         $keys = $this->collectKeys($parents, $this->foreignKey);

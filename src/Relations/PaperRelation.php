@@ -117,20 +117,65 @@ abstract readonly class PaperRelation
         return $keyed;
     }
 
-    protected function relatedKeyName(): string
+    /**
+     * @param  PaperQueryBuilder<TRelated>  $query
+     * @return array<int|string, true>
+     */
+    protected function existingKeys(PaperQueryBuilder $query): array
     {
-        $relatedClass = $this->relatedClass;
+        $existing = [];
 
-        return new $relatedClass()->getKeyName();
+        foreach ($query->pluck($this->relatedKeyName()) as $key) {
+            if (is_string($key) || is_int($key)) {
+                $existing[$key] = true;
+            }
+        }
+
+        return $existing;
     }
 
     /**
-     * @return Collection<int, TRelated>
+     * @param  array<int|string, int>  $counts
+     * @return callable(Model): int
      */
-    protected function newCollection(): Collection
+    protected function countByParent(array $counts): callable
+    {
+        return function (Model $parent) use ($counts): int {
+            $key = $this->keyOf($parent, $parent->getKeyName());
+
+            return $key === null ? 0 : ($counts[$key] ?? 0);
+        };
+    }
+
+    /**
+     * @param  Collection<int, Model>  $parents
+     * @param  array<int|string, list<TRelated>>  $grouped
+     */
+    protected function assignGrouped(Collection $parents, string $relationName, array $grouped): void
+    {
+        $parentKeyName = $this->parent->getKeyName();
+        $relatedModel = $this->relatedModel();
+
+        foreach ($parents as $parent) {
+            $key = $this->keyOf($parent, $parentKeyName);
+            $related = $key === null ? [] : ($grouped[$key] ?? []);
+
+            $parent->setRelation($relationName, $relatedModel->newCollection($related));
+        }
+    }
+
+    protected function relatedKeyName(): string
+    {
+        return $this->relatedModel()->getKeyName();
+    }
+
+    /**
+     * @return TRelated
+     */
+    protected function relatedModel(): Model
     {
         $relatedClass = $this->relatedClass;
 
-        return new $relatedClass()->newCollection();
+        return new $relatedClass;
     }
 }

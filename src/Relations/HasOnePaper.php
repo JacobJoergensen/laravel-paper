@@ -63,9 +63,6 @@ final readonly class HasOnePaper extends PaperRelation
         return new self($this->parent, $this->relatedClass, $this->foreignKey, $column, $direction);
     }
 
-    /**
-     * @return PaperQueryBuilder<TRelated>
-     */
     public function query(): PaperQueryBuilder
     {
         $query = $this->hasMany()->query();
@@ -81,9 +78,6 @@ final readonly class HasOnePaper extends PaperRelation
         return $this->query()->first();
     }
 
-    /**
-     * @return callable(Model): int
-     */
     public function counter(?Closure $constraint): callable
     {
         $column = $this->pickColumn;
@@ -105,10 +99,6 @@ final readonly class HasOnePaper extends PaperRelation
         return fn (Model $parent): int => min(1, $count($parent));
     }
 
-    /**
-     * @param  Collection<int, Model>  $parents
-     * @param  ?Closure(PaperQueryBuilder<TRelated>): mixed  $constraint
-     */
     public function eagerLoad(Collection $parents, string $relationName, ?Closure $constraint): void
     {
         $parentKeyName = $this->parent->getKeyName();

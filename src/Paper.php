@@ -1053,9 +1053,7 @@ trait Paper
      */
     public function load($relations, string ...$more): static
     {
-        $names = is_string($relations) ? [$relations, ...$more] : $relations;
-
-        static::query()->with($names)->eagerLoadRelations([$this]);
+        $this->newCollection([$this])->load($relations, ...$more);
 
         return $this;
     }
@@ -1075,7 +1073,7 @@ trait Paper
      */
     public function loadCount($relations, string ...$more): static
     {
-        static::query()->withCount($relations, ...$more)->aggregateRelations([$this]);
+        $this->newCollection([$this])->loadCount($relations, ...$more);
 
         return $this;
     }
@@ -1085,7 +1083,7 @@ trait Paper
      */
     public function loadExists($relations): static
     {
-        static::query()->withExists($relations)->aggregateRelations([$this]);
+        $this->newCollection([$this])->loadExists($relations);
 
         return $this;
     }
@@ -1226,19 +1224,16 @@ trait Paper
     {
         $slug = self::keyToString($this->getKey());
 
-        return $this->filePathFor($slug);
+        return $this->filePathFor($slug, $this->checkedSource());
     }
 
-    private function filePathFor(string $slug): string
+    private function filePathFor(string $slug, ContentSource $source): string
     {
         if ($slug === '') {
             throw InvalidSlugException::missing();
         }
 
         PaperQueryBuilder::guardSlug($slug);
-        $this->guardPaperSource();
-
-        $source = PaperQueryBuilder::sourceFor(static::class);
 
         if ($this->paperExtension === null) {
             $manifest = app(PaperManifest::class);
@@ -1349,10 +1344,7 @@ trait Paper
     public function save(array $options = []): bool
     {
         $manifest = app(PaperManifest::class);
-
-        $this->guardPaperSource();
-
-        $source = PaperQueryBuilder::sourceFor(static::class);
+        $source = $this->checkedSource();
         $driver = $source->driver;
         $adapter = $source->adapter;
 
@@ -1368,11 +1360,7 @@ trait Paper
             return true;
         }
 
-        if ($isCreating && $this->fireModelEvent('creating') === false) {
-            return false;
-        }
-
-        if (! $isCreating && $this->fireModelEvent('updating') === false) {
+        if ($this->fireModelEvent($isCreating ? 'creating' : 'updating') === false) {
             return false;
         }
 
@@ -1384,7 +1372,7 @@ trait Paper
 
         PaperQueryBuilder::guardWritableSlug($slug, $source->nested);
 
-        $filepath = $this->getFilePath();
+        $filepath = $this->filePathFor($slug, $source);
         $original = self::keyToString($this->getRawOriginal($this->getKeyName()));
 
         $this->loadPaperBody();
@@ -1422,7 +1410,7 @@ trait Paper
         $result = match (true) {
             $isCreating => self::paperWriter($adapter)->createIfMissing($filepath, $content, $conflicts),
             $isRenaming => self::paperWriter($adapter)->moveIf(
-                $this->filePathFor($original),
+                $this->filePathFor($original, $source),
                 $filepath,
                 $content,
                 $this->writeVersion(),
@@ -1431,12 +1419,10 @@ trait Paper
             default => self::paperWriter($adapter)->replaceIf($filepath, $content, $this->writeVersion()),
         };
 
-        $loadedAs = $original === '' ? $slug : $original;
-
         match ($result->status) {
             ConditionalWriteStatus::Taken => throw DuplicateSlugException::forSlug($slug, (string) $result->path),
-            ConditionalWriteStatus::Mismatch => throw StaleRecordException::changed($loadedAs),
-            ConditionalWriteStatus::Missing => throw StaleRecordException::gone($loadedAs),
+            ConditionalWriteStatus::Mismatch => throw StaleRecordException::changed($this->storedSlug()),
+            ConditionalWriteStatus::Missing => throw StaleRecordException::gone($this->storedSlug()),
             default => null,
         };
 
@@ -1734,7 +1720,19 @@ trait Paper
         $unsaved = array_diff_key($this->getDirty(), $amounts, $extra);
 
         foreach ($amounts as $column => $amount) {
-            $this->setAttribute($column, $this->adjustedValue($column, $amount, $method));
+            if ($this->isClassDeviable($column)) {
+                $this->setAttribute($column, $this->deviateClassCastableAttribute($method, $column, $amount));
+
+                continue;
+            }
+
+            $current = $this->getAttribute($column) ?? 0;
+
+            if (! is_numeric($current)) {
+                throw new InvalidArgumentException("The '$column' attribute is not numeric and cannot be {$method}ed.");
+            }
+
+            $this->setAttribute($column, $method === 'increment' ? $current + $amount : $current - $amount);
         }
 
         $this->forceFill($extra);
@@ -1772,38 +1770,21 @@ trait Paper
         return 1;
     }
 
-    private function adjustedValue(string $column, float|int $amount, string $method): mixed
-    {
-        if ($this->isClassDeviable($column)) {
-            return $this->deviateClassCastableAttribute($method, $column, $amount);
-        }
-
-        $current = $this->getAttribute($column) ?? 0;
-
-        if (! is_numeric($current)) {
-            throw new InvalidArgumentException("The '$column' attribute is not numeric and cannot be {$method}ed.");
-        }
-
-        return $method === 'increment' ? $current + $amount : $current - $amount;
-    }
-
     public function delete(): bool
     {
         if (! $this->exists) {
             return false;
         }
 
-        $this->guardPaperSource();
+        $source = $this->checkedSource();
 
         if ($this->fireModelEvent('deleting') === false) {
             return false;
         }
 
         $manifest = app(PaperManifest::class);
-        $source = PaperQueryBuilder::sourceFor(static::class);
-
         $slug = $this->storedSlug();
-        $filepath = $this->filePathFor($slug);
+        $filepath = $this->filePathFor($slug, $source);
 
         $result = self::paperWriter($source->adapter)->deleteIf($filepath, $this->writeVersion());
 
@@ -1872,10 +1853,8 @@ trait Paper
             return;
         }
 
-        $this->guardPaperSource();
-
-        $source = PaperQueryBuilder::sourceFor(static::class);
-        $filepath = $this->filePathFor($this->storedSlug());
+        $source = $this->checkedSource();
+        $filepath = $this->filePathFor($this->storedSlug(), $source);
 
         $body = app(PaperManifest::class)->body($source, $filepath);
         $attributes = PaperCasts::fromStorage($this, [$column => $body]);
@@ -1889,11 +1868,18 @@ trait Paper
      */
     public function guardPaperSource(): void
     {
-        $activePath = PaperQueryBuilder::sourceFor(static::class)->path;
+        $this->checkedSource();
+    }
 
-        if ($this->paperPath !== null && $this->paperPath !== $activePath) {
-            throw StaleRecordException::sourceChanged($this->storedSlug(), $this->paperPath, $activePath);
+    private function checkedSource(): ContentSource
+    {
+        $source = PaperQueryBuilder::sourceFor(static::class);
+
+        if ($this->paperPath !== null && $this->paperPath !== $source->path) {
+            throw StaleRecordException::sourceChanged($this->storedSlug(), $this->paperPath, $source->path);
         }
+
+        return $source;
     }
 
     private function storedSlug(): string

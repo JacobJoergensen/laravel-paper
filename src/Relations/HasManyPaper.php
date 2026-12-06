@@ -17,9 +17,6 @@ use JacobJoergensen\LaravelPaper\PaperQueryBuilder;
  */
 final readonly class HasManyPaper extends PaperRelation
 {
-    /**
-     * @return PaperQueryBuilder<TRelated>
-     */
     public function query(): PaperQueryBuilder
     {
         $key = $this->keyOf($this->parent, $this->parent->getKeyName());
@@ -36,9 +33,6 @@ final readonly class HasManyPaper extends PaperRelation
         return $this->query()->get();
     }
 
-    /**
-     * @return callable(Model): int
-     */
     public function counter(?Closure $constraint): callable
     {
         $query = PaperQueryBuilder::forModel($this->relatedClass);
@@ -55,52 +49,30 @@ final readonly class HasManyPaper extends PaperRelation
             }
         }
 
-        return function (Model $parent) use ($counts): int {
-            $key = $this->keyOf($parent, $parent->getKeyName());
-
-            return $key === null ? 0 : ($counts[$key] ?? 0);
-        };
+        return $this->countByParent($counts);
     }
 
-    /**
-     * @param  Collection<int, Model>  $parents
-     * @param  ?Closure(PaperQueryBuilder<TRelated>): mixed  $constraint
-     */
     public function eagerLoad(Collection $parents, string $relationName, ?Closure $constraint): void
     {
-        $parentKeyName = $this->parent->getKeyName();
-        $parentKeys = $this->collectKeys($parents, $parentKeyName);
-
-        if ($parentKeys === []) {
-            foreach ($parents as $parent) {
-                $parent->setRelation($relationName, $this->newCollection());
-            }
-
-            return;
-        }
-
-        $query = PaperQueryBuilder::forModel($this->relatedClass)->whereIn($this->foreignKey, $parentKeys);
-
-        if ($constraint !== null) {
-            $constraint($query);
-        }
-
+        $parentKeys = $this->collectKeys($parents, $this->parent->getKeyName());
         $grouped = [];
 
-        foreach ($query->get() as $model) {
-            $key = $this->keyOf($model, $this->foreignKey);
+        if ($parentKeys !== []) {
+            $query = PaperQueryBuilder::forModel($this->relatedClass)->whereIn($this->foreignKey, $parentKeys);
 
-            if ($key !== null) {
-                $grouped[$key] ??= $this->newCollection();
-                $grouped[$key]->push($model);
+            if ($constraint !== null) {
+                $constraint($query);
+            }
+
+            foreach ($query->get() as $model) {
+                $key = $this->keyOf($model, $this->foreignKey);
+
+                if ($key !== null) {
+                    $grouped[$key][] = $model;
+                }
             }
         }
 
-        foreach ($parents as $parent) {
-            $key = $this->keyOf($parent, $parentKeyName);
-            $related = $key === null ? null : ($grouped[$key] ?? null);
-
-            $parent->setRelation($relationName, $related ?? $this->newCollection());
-        }
+        $this->assignGrouped($parents, $relationName, $grouped);
     }
 }

@@ -37,9 +37,9 @@ final readonly class BestEffortWriter implements ConditionalWriteContract
      */
     public function createIfMissing(string $path, string $contents, array $conflicts = []): ConditionalWriteResult
     {
-        $taken = $this->firstTaken([$path, ...$conflicts]);
+        $taken = array_find([$path, ...$conflicts], $this->adapter->exists(...));
 
-        return $taken ?? $this->write($path, $contents);
+        return $taken === null ? $this->write($path, $contents) : ConditionalWriteResult::taken($taken);
     }
 
     public function replaceIf(string $path, string $contents, ?string $version): ConditionalWriteResult
@@ -91,20 +91,6 @@ final readonly class BestEffortWriter implements ConditionalWriteContract
         return $this->adapter->delete($path)
             ? ConditionalWriteResult::removed()
             : ConditionalWriteResult::failed();
-    }
-
-    /**
-     * @param  list<string>  $paths
-     */
-    private function firstTaken(array $paths): ?ConditionalWriteResult
-    {
-        foreach ($paths as $path) {
-            if ($this->adapter->exists($path)) {
-                return ConditionalWriteResult::taken($path);
-            }
-        }
-
-        return null;
     }
 
     private function verify(string $path, ?string $version): ?ConditionalWriteResult

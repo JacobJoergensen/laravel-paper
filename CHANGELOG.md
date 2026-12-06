@@ -9,7 +9,13 @@
 * Added `whereBelongsTo` and `whereAttachedTo` with `or` variants to filter by a related model or collection
 * Added `whereNot`, `orWhereNot`, `whereNone` and `orWhereNone` to exclude records matching a condition
 * Improved `has`, `whereHas`, `whereRelation` and their `doesntHave` and `or` variants to accept nested relations like `author.posts`
+* Improved `whereIn`, `whereLike` and `whereBetween` to accept a `$not` argument like Laravel
 * Optimized `whereNull` and `whereNotNull` on columns with a built-in cast such as `datetime`, which no longer build every model
+* Optimized `pluck`, `sum`, `min`, `max` and `avg` to read plain columns without building models
+* Optimized `exists` to stop at the first match instead of sorting every record
+* Optimized `save`, `delete` and body reads to resolve the content path fewer times
+* Optimized eager loading of `hasManyPaper` relations
+* Fixed `pluck`, `min` and `max` returning a string instead of a date for timestamp columns
 * Fixed `withoutGlobalScope` not removing a global scope's `inRandomOrder`
 * Fixed `whereHas` and `withCount` applying a constraint's `limit` across every parent instead of rejecting it
 * Fixed `orWhere` with a closure that adds no conditions matching every record

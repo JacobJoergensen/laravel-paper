@@ -177,3 +177,15 @@ it('keeps records that share an updated_at in slug order', function (): void {
 
     expect($slugs)->toBe(['second-post', 'draft-post', 'hello-world']);
 });
+
+it('reads a timestamp column as a date when plucking or aggregating', function (Closure $read): void {
+    PaperFake::fake(TimestampedPost::class, [
+        ['slug' => 'first', 'created_at' => '2024-01-01 10:00:00', 'published' => true],
+        ['slug' => 'second', 'created_at' => '2024-06-01 10:00:00', 'published' => true],
+    ]);
+
+    expect($read())->toBeInstanceOf(Carbon::class);
+})->with([
+    'pluck' => [fn (): mixed => TimestampedPost::where('published', true)->pluck('created_at')->first()],
+    'max' => [fn (): mixed => TimestampedPost::where('published', true)->max('created_at')],
+]);
