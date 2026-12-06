@@ -4,10 +4,12 @@
 * Added `hasOnePaper` for one-to-one relations, picking the lowest slug or a column with `latestOfMany`, `oldestOfMany` and `ofMany`
 * Added `--relations` to `paper:validate` to report references to missing records
 * Added `withWhereHas` to filter by a relation and eager load the matching records in one call
+* Added `reorder` and `reorderDesc` to clear earlier orderings
 * Added `whereBelongsTo` and `whereAttachedTo` with `or` variants to filter by a related model or collection
 * Added `whereNot`, `orWhereNot`, `whereNone` and `orWhereNone` to exclude records matching a condition
 * Improved `has`, `whereHas`, `whereRelation` and their `doesntHave` and `or` variants to accept nested relations like `author.posts`
 * Optimized `whereNull` and `whereNotNull` on columns with a built-in cast such as `datetime`, which no longer build every model
+* Fixed `withoutGlobalScope` not removing a global scope's `inRandomOrder`
 * Fixed `whereHas` and `withCount` applying a constraint's `limit` across every parent instead of rejecting it
 * Fixed `orWhere` with a closure that adds no conditions matching every record
 * Fixed `whereNotIn` with an empty list excluding records that lack the column

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\LazyLoadingViolationException;
+use JacobJoergensen\LaravelPaper\PaperQueryBuilder;
 use JacobJoergensen\LaravelPaper\Testing\PaperFake;
 use JacobJoergensen\LaravelPaper\Tests\Fixtures\Author;
 use JacobJoergensen\LaravelPaper\Tests\Fixtures\DatedPost;
@@ -102,6 +103,18 @@ it('breaks a tie by slug in the same direction as latestOfMany', function (): vo
     ]);
 
     expect(Author::find('john-doe')->latestPost?->slug)->toBe('b-tie');
+});
+
+it('keeps the latestOfMany pick when an eager-load constraint reorders', function (): void {
+    PaperFake::fake(Post::class, [
+        'a-new' => ['author_slug' => 'john-doe', 'created_at' => '2024-03-01', 'title' => 'Zebra'],
+        'b-old' => ['author_slug' => 'john-doe', 'created_at' => '2024-01-01', 'title' => 'Apple'],
+    ]);
+
+    $byTitle = fn (PaperQueryBuilder $query): PaperQueryBuilder => $query->reorder('title');
+    $author = Author::with(['latestPost' => $byTitle])->find('john-doe');
+
+    expect($author->latestPost?->slug)->toBe('a-new');
 });
 
 it('defaults latestOfMany to the created-at column of a model with timestamps', function (): void {

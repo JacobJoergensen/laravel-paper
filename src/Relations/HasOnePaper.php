@@ -123,12 +123,12 @@ final readonly class HasOnePaper extends PaperRelation
         }
 
         $query = PaperQueryBuilder::forModel($this->relatedClass)->whereIn($this->foreignKey, $parentKeys);
-        $query = $this->picked($query);
 
         if ($constraint !== null) {
             $constraint($query);
         }
 
+        $query = $this->picked($query);
         $firstByKey = [];
 
         foreach ($query->get() as $model) {
@@ -158,7 +158,7 @@ final readonly class HasOnePaper extends PaperRelation
         }
 
         return $query->whereNotNull($this->pickColumn)
-            ->orderBy($this->pickColumn, $this->pickDirection)
+            ->reorder($this->pickColumn, $this->pickDirection)
             ->orderBy($this->relatedKeyName(), $this->pickDirection);
     }
 

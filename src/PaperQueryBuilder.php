@@ -101,6 +101,11 @@ final class PaperQueryBuilder
     private bool $randomOrder = false;
 
     /**
+     * @var array<string, true>
+     */
+    private array $scopeRandomOrders = [];
+
+    /**
      * @var array<string, ?Closure>
      */
     private array $with = [];
@@ -184,6 +189,11 @@ final class PaperQueryBuilder
             if ($ordered !== []) {
                 $this->scopeOrders[$identifier] = $ordered;
             }
+
+            if ($this->randomOrder) {
+                $this->scopeRandomOrders[$identifier] = true;
+                $this->randomOrder = false;
+            }
         }
     }
 
@@ -194,7 +204,11 @@ final class PaperQueryBuilder
     {
         $identifier = is_string($scope) ? $scope : $scope::class;
 
-        unset($this->scopeWheres[$identifier], $this->scopeOrders[$identifier]);
+        unset(
+            $this->scopeWheres[$identifier],
+            $this->scopeOrders[$identifier],
+            $this->scopeRandomOrders[$identifier],
+        );
 
         return $this;
     }
@@ -207,6 +221,7 @@ final class PaperQueryBuilder
         if ($scopes === null) {
             $this->scopeWheres = [];
             $this->scopeOrders = [];
+            $this->scopeRandomOrders = [];
 
             return $this;
         }
@@ -1475,6 +1490,19 @@ final class PaperQueryBuilder
         return $this->orderBy($column, 'desc');
     }
 
+    public function reorder(?string $column = null, string $direction = 'asc'): static
+    {
+        $this->orders = [];
+        $this->randomOrder = false;
+
+        return $column === null ? $this : $this->orderBy($column, $direction);
+    }
+
+    public function reorderDesc(string $column): static
+    {
+        return $this->reorder($column, 'desc');
+    }
+
     public function latest(?string $column = null): static
     {
         return $this->orderBy($column ?? $this->createdAtColumn(), 'desc');
@@ -1892,7 +1920,7 @@ final class PaperQueryBuilder
     {
         $unconstrained = $this->allWheres() === []
             && $this->allOrders() === []
-            && ! $this->randomOrder
+            && ! $this->ordersRandomly()
             && $this->limitValue === null
             && $this->offsetValue === 0;
 
@@ -2399,7 +2427,7 @@ final class PaperQueryBuilder
      */
     private function yieldModels(): Generator
     {
-        if ($this->allOrders() !== [] || $this->randomOrder) {
+        if ($this->allOrders() !== [] || $this->ordersRandomly()) {
             yield from $this->getModels();
 
             return;
@@ -2422,7 +2450,7 @@ final class PaperQueryBuilder
             );
         }
 
-        if ($this->randomOrder) {
+        if ($this->ordersRandomly()) {
             $models = $models->shuffle();
         }
 
@@ -2459,6 +2487,11 @@ final class PaperQueryBuilder
         return $this->updatedAtColumn;
     }
 
+    private function ordersRandomly(): bool
+    {
+        return $this->randomOrder || $this->scopeRandomOrders !== [];
+    }
+
     /**
      * @return ?Collection<int, ManifestEntry>
      */
@@ -2466,7 +2499,7 @@ final class PaperQueryBuilder
     {
         $filtered = $this->allWheres() !== [];
 
-        if ($this->randomOrder || ($filtered && ! $this->pushDown())) {
+        if ($this->ordersRandomly() || ($filtered && ! $this->pushDown())) {
             return null;
         }
 

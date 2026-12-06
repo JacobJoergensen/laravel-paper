@@ -6,6 +6,9 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Scope;
 use JacobJoergensen\LaravelPaper\Exceptions\UnsupportedScopeException;
+use JacobJoergensen\LaravelPaper\PaperQueryBuilder;
+use JacobJoergensen\LaravelPaper\Testing\PaperFake;
+use JacobJoergensen\LaravelPaper\Tests\Fixtures\Post;
 use JacobJoergensen\LaravelPaper\Tests\Fixtures\PublishedScope;
 use JacobJoergensen\LaravelPaper\Tests\Fixtures\ScopedPost;
 use JacobJoergensen\LaravelPaper\Tests\Fixtures\SortedPost;
@@ -77,8 +80,38 @@ it('lets the caller order take precedence over a global scope order', function (
         ->and(SortedPost::query()->orderBy('order')->get()->pluck('order')->all())->toBe([1, 2, 3]);
 });
 
+it('keeps the order a global scope contributed after reorder', function (): void {
+    $orders = SortedPost::query()->orderBy('title')->reorder()->pluck('order')->all();
+
+    expect($orders)->toBe([3, 2, 1]);
+});
+
 it('drops the order a removed global scope contributed', function (): void {
     expect(SortedPost::withoutGlobalScope('sorted')->get()->pluck('order')->all())->toBe([3, 1, 2]);
+});
+
+it('drops the random order a removed global scope contributed', function (): void {
+    $shuffled = new class extends Post
+    {
+        protected static function booted(): void
+        {
+            self::addGlobalScope('shuffled', fn (PaperQueryBuilder $query) => $query->inRandomOrder());
+        }
+    };
+
+    PaperFake::fake($shuffled::class, [
+        'a' => [],
+        'b' => [],
+        'c' => [],
+        'd' => [],
+        'e' => [],
+        'f' => [],
+        'g' => [],
+    ]);
+
+    $slugs = $shuffled::withoutGlobalScope('shuffled')->pluck('slug')->all();
+
+    expect($slugs)->toBe(['a', 'b', 'c', 'd', 'e', 'f', 'g']);
 });
 
 it('rejects a scope written against Eloquent instead of Paper', function (): void {

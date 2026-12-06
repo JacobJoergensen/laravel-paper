@@ -141,6 +141,37 @@ it('treats the first orderBy as primary and later ones as tiebreakers', function
     expect($posts->pluck('slug')->toArray())->toBe(['draft-post', 'hello-world', 'second-post']);
 });
 
+it('drops a random order with reorder', function (): void {
+    PaperFake::fake(Post::class, [
+        'a' => [],
+        'b' => [],
+        'c' => [],
+        'd' => [],
+        'e' => [],
+        'f' => [],
+        'g' => [],
+    ]);
+
+    $slugs = Post::inRandomOrder()->reorder()->pluck('slug')->all();
+
+    expect($slugs)->toBe(['a', 'b', 'c', 'd', 'e', 'f', 'g']);
+});
+
+it('orders by the column given to reorder instead of earlier orders', function (Closure $reordered, array $expected): void {
+    $slugs = $reordered(Post::orderByDesc('title'))->pluck('slug')->all();
+
+    expect($slugs)->toBe($expected);
+})->with([
+    'reorder' => [
+        fn (PaperQueryBuilder $query): PaperQueryBuilder => $query->reorder('order'),
+        ['hello-world', 'second-post', 'draft-post'],
+    ],
+    'reorderDesc' => [
+        fn (PaperQueryBuilder $query): PaperQueryBuilder => $query->reorderDesc('order'),
+        ['draft-post', 'second-post', 'hello-world'],
+    ],
+]);
+
 it('returns one model per slug when the same slug exists under multiple extensions', function (): void {
     $duplicate = base_path('tests/content/posts/hello-world.markdown');
     File::put($duplicate, File::get(base_path('tests/content/posts/hello-world.md')));
