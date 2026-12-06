@@ -4,6 +4,7 @@
 * Added `hasOnePaper` for one-to-one relations, picking the lowest slug or a column with `latestOfMany`, `oldestOfMany` and `ofMany`
 * Added `--relations` to `paper:validate` to report references to missing records
 * Added `withWhereHas` to filter by a relation and eager load the matching records in one call
+* Added `withExists` and `loadExists` to mark whether a relation has any records
 * Added `reorder` and `reorderDesc` to clear earlier orderings
 * Added `whereBelongsTo` and `whereAttachedTo` with `or` variants to filter by a related model or collection
 * Added `whereNot`, `orWhereNot`, `whereNone` and `orWhereNone` to exclude records matching a condition

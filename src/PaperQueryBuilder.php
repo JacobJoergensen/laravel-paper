@@ -111,9 +111,9 @@ final class PaperQueryBuilder
     private array $with = [];
 
     /**
-     * @var array<string, array{relation: string, constraint: ?Closure}>
+     * @var array<string, array{relation: string, constraint: ?Closure, exists: bool}>
      */
-    private array $withCount = [];
+    private array $aggregates = [];
 
     /**
      * @var ?TModel
@@ -1582,10 +1582,31 @@ final class PaperQueryBuilder
     {
         $relations = is_string($relations) ? [$relations, ...$more] : $relations;
 
-        foreach ($this->constrainedRelations($relations, 'count') as $name => $constraint) {
+        return $this->addAggregates($relations, exists: false);
+    }
+
+    /**
+     * @param  array<int|string, string|Closure>|string  $relations
+     */
+    public function withExists(array|string $relations): static
+    {
+        $relations = is_string($relations) ? [$relations] : $relations;
+
+        return $this->addAggregates($relations, exists: true);
+    }
+
+    /**
+     * @param  array<int|string, string|Closure>  $relations
+     */
+    private function addAggregates(array $relations, bool $exists): static
+    {
+        $suffix = $exists ? 'exists' : 'count';
+        $purpose = $exists ? 'exists check' : 'count';
+
+        foreach ($this->constrainedRelations($relations, $purpose) as $name => $constraint) {
             $segments = explode(' ', $name);
             $relation = $name;
-            $column = Str::snake($name).'_count';
+            $column = Str::snake($name).'_'.$suffix;
 
             if (count($segments) === 3 && strtolower($segments[1]) === 'as') {
                 [$relation, , $column] = $segments;
@@ -1593,7 +1614,7 @@ final class PaperQueryBuilder
 
             self::relationFor($this->model(), $relation);
 
-            $this->withCount[$column] = ['relation' => $relation, 'constraint' => $constraint];
+            $this->aggregates[$column] = ['relation' => $relation, 'constraint' => $constraint, 'exists' => $exists];
         }
 
         return $this;
@@ -2152,7 +2173,7 @@ final class PaperQueryBuilder
     {
         return $column !== $this->updatedAtColumn()
             && $column !== $this->source->driver->bodyColumn()
-            && ! array_key_exists($column, $this->withCount)
+            && ! array_key_exists($column, $this->aggregates)
             && ! method_exists($this->model(), $column);
     }
 
@@ -2690,7 +2711,7 @@ final class PaperQueryBuilder
             $this->source->path,
         );
 
-        $this->countRelations([$model]);
+        $this->aggregateRelations([$model]);
 
         return $model;
     }
@@ -2700,13 +2721,14 @@ final class PaperQueryBuilder
      *
      * @param  array<int, Model&PaperModel>  $models
      */
-    public function countRelations(array $models): void
+    public function aggregateRelations(array $models): void
     {
-        foreach ($this->withCount as $column => ['relation' => $relation, 'constraint' => $constraint]) {
+        foreach ($this->aggregates as $column => $aggregate) {
             foreach ($models as $model) {
-                $counter = $this->counterFor($model, $relation, $constraint);
+                $counter = $this->counterFor($model, $aggregate['relation'], $aggregate['constraint']);
+                $count = $counter($model);
 
-                $model->setPaperCount($column, $counter($model));
+                $model->setPaperAggregate($column, $aggregate['exists'] ? $count > 0 : $count);
             }
         }
     }

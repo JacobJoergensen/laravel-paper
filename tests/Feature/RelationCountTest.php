@@ -84,3 +84,16 @@ it('never writes a count into the file when the record is saved', function (): v
 
     expect(Author::findOrFail('cal')->getAttributes())->not->toHaveKey('posts_count');
 });
+
+it('marks whether a relation has any records with withExists', function (): void {
+    $exists = Author::withExists('posts')->pluck('posts_exists', 'slug')->all();
+
+    expect($exists)->toBe(['amy' => false, 'bob' => true, 'cal' => true]);
+});
+
+it('marks whether a relation has records on records already in memory', function (Closure $load): void {
+    expect($load()->posts_exists)->toBeTrue();
+})->with([
+    'collection' => fn (): ?Author => Author::all()->loadExists('posts')->last(),
+    'model' => fn (): Author => Author::findOrFail('cal')->loadExists('posts'),
+]);

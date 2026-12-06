@@ -55,9 +55,9 @@ trait Paper
     protected ?string $paperVersion = null;
 
     /**
-     * @var array<string, int>
+     * @var array<string, bool|int>
      */
-    protected array $paperCounts = [];
+    protected array $paperAggregates = [];
 
     public static function resetPaperState(): void
     {
@@ -1075,7 +1075,17 @@ trait Paper
      */
     public function loadCount($relations, string ...$more): static
     {
-        static::query()->withCount($relations, ...$more)->countRelations([$this]);
+        static::query()->withCount($relations, ...$more)->aggregateRelations([$this]);
+
+        return $this;
+    }
+
+    /**
+     * @param  array<int|string, string|Closure>|string  $relations
+     */
+    public function loadExists($relations): static
+    {
+        static::query()->withExists($relations)->aggregateRelations([$this]);
 
         return $this;
     }
@@ -1096,6 +1106,15 @@ trait Paper
     public static function withCount(array|string $relations, string ...$more): PaperQueryBuilder
     {
         return static::query()->withCount($relations, ...$more);
+    }
+
+    /**
+     * @param  array<int|string, string|Closure>|string  $relations
+     * @return PaperQueryBuilder<static>
+     */
+    public static function withExists(array|string $relations): PaperQueryBuilder
+    {
+        return static::query()->withExists($relations);
     }
 
     /**
@@ -1188,9 +1207,9 @@ trait Paper
     /**
      * @internal
      */
-    public function setPaperCount(string $column, int $count): void
+    public function setPaperAggregate(string $column, bool|int $value): void
     {
-        $this->paperCounts[$column] = $count;
+        $this->paperAggregates[$column] = $value;
     }
 
     public function getKeyName(): string
@@ -1274,8 +1293,8 @@ trait Paper
      */
     public function getAttribute($key): mixed
     {
-        if (array_key_exists($key, $this->paperCounts)) {
-            return $this->paperCounts[$key];
+        if (array_key_exists($key, $this->paperAggregates)) {
+            return $this->paperAggregates[$key];
         }
 
         if (! array_key_exists($key, $this->attributes)) {
@@ -1318,9 +1337,10 @@ trait Paper
     {
         $this->loadPaperBody();
 
-        $visibleCounts = array_intersect_key($this->paperCounts, $this->getArrayableItems($this->paperCounts));
+        $arrayable = $this->getArrayableItems($this->paperAggregates);
+        $visibleAggregates = array_intersect_key($this->paperAggregates, $arrayable);
 
-        return [...parent::attributesToArray(), ...$visibleCounts];
+        return [...parent::attributesToArray(), ...$visibleAggregates];
     }
 
     /**
@@ -1514,7 +1534,7 @@ trait Paper
         $this->setRawAttributes($fresh->getAttributes(), true);
         $this->paperVersion = $fresh->paperVersion;
         $this->paperExtension = $fresh->paperExtension;
-        $this->paperCounts = [];
+        $this->paperAggregates = [];
 
         $loaded = array_keys($this->relations);
 

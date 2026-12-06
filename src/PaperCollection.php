@@ -104,7 +104,23 @@ class PaperCollection extends Collection
             return $this;
         }
 
-        PaperQueryBuilder::forModel($first::class)->withCount($relations, ...$more)->countRelations($this->all());
+        PaperQueryBuilder::forModel($first::class)->withCount($relations, ...$more)->aggregateRelations($this->all());
+
+        return $this;
+    }
+
+    /**
+     * @param  array<int|string, string|Closure>|string  $relations
+     */
+    public function loadExists(mixed $relations): static
+    {
+        $first = $this->first();
+
+        if ($first === null) {
+            return $this;
+        }
+
+        PaperQueryBuilder::forModel($first::class)->withExists($relations)->aggregateRelations($this->all());
 
         return $this;
     }
