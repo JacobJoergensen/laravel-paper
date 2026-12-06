@@ -32,6 +32,26 @@ it('constrains the relation with whereHas and whereRelation', function (): void 
         ->and(Post::whereRelation('author', 'name', 'Jane Doe')->get())->toBeEmpty();
 });
 
+it('keeps only parents with a match and loads only the matching records with withWhereHas', function (): void {
+    PaperFake::fake(Post::class, [
+        'live' => ['author_slug' => 'john-doe', 'published' => true],
+        'draft' => ['author_slug' => 'john-doe', 'published' => false],
+        'other' => ['author_slug' => 'jane-doe', 'published' => false],
+    ]);
+
+    $published = fn (PaperQueryBuilder $query): PaperQueryBuilder => $query->where('published', true);
+    $authors = Author::withWhereHas('posts', $published)->get();
+
+    expect($authors->pluck('slug')->all())->toBe(['john-doe'])
+        ->and($authors->first()->posts->pluck('slug')->all())->toBe(['live']);
+});
+
+it('eager loads the relation with withWhereHas and no constraint', function (): void {
+    $author = Author::withWhereHas('posts')->first();
+
+    expect($author->relationLoaded('posts'))->toBeTrue();
+});
+
 it('keeps parents whose related records all fail the constraint with whereDoesntHave', function (): void {
     $published = fn (PaperQueryBuilder $query): PaperQueryBuilder => $query->where('published', true);
     $drafts = fn (PaperQueryBuilder $query): PaperQueryBuilder => $query->where('published', false);
@@ -39,6 +59,12 @@ it('keeps parents whose related records all fail the constraint with whereDoesnt
     expect(Author::whereDoesntHave('posts', $published)->get()->pluck('slug')->all())->toBe(['jane-doe'])
         ->and(Author::whereDoesntHave('posts', $drafts)->get()->pluck('slug')->all())->toBe(['jane-doe', 'john-doe']);
 });
+
+it('rejects a relation constraint that limits the results, since it would span every parent', function (): void {
+    $limited = fn (PaperQueryBuilder $query): PaperQueryBuilder => $query->limit(1);
+
+    Author::whereHas('posts', $limited)->get();
+})->throws(InvalidArgumentException::class, 'sets a limit or offset');
 
 it('honors a count constraint', function (): void {
     expect(Author::has('posts', '>=', 2)->get())->toHaveCount(0)

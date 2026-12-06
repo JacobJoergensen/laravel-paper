@@ -515,6 +515,18 @@ trait Paper
     /**
      * @return PaperQueryBuilder<static>
      */
+    public static function withWhereHas(
+        string $relation,
+        ?Closure $constraint = null,
+        string $operator = '>=',
+        int $count = 1,
+    ): PaperQueryBuilder {
+        return static::query()->withWhereHas($relation, $constraint, $operator, $count);
+    }
+
+    /**
+     * @return PaperQueryBuilder<static>
+     */
     public static function orWhereHas(
         string $relation,
         ?Closure $constraint = null,

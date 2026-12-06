@@ -3,7 +3,9 @@
 ## Unreleased
 * Added `hasOnePaper` for one-to-one relations; the lowest slug wins when several records match
 * Added `--relations` to `paper:validate` to report references to missing records
+* Added `withWhereHas` to filter by a relation and eager load the matching records in one call
 * Improved `has`, `whereHas`, `whereRelation` and their `doesntHave` and `or` variants to accept nested relations like `author.posts`
+* Fixed `whereHas` and `withCount` applying a constraint's `limit` across every parent instead of rejecting it
 * Fixed `save` and `delete` failing on a model that uses the `Paper` trait and declares a `writer` method
 * Fixed `InvalidModelException` not being thrown for a model with the `Paper` trait but no `PaperModel` interface
 * Fixed a loaded model reading and writing another content path after `getContentPath` changed

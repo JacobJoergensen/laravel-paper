@@ -865,6 +865,17 @@ final class PaperQueryBuilder
         return $this->addHasWhere($relation, $constraint, $operator, $count, $boolean);
     }
 
+    public function withWhereHas(
+        string $relation,
+        ?Closure $constraint = null,
+        string $operator = '>=',
+        int $count = 1,
+    ): static {
+        $this->whereHas($relation, $constraint, $operator, $count);
+
+        return $constraint === null ? $this->with($relation) : $this->with($relation, $constraint);
+    }
+
     public function orWhereHas(
         string $relation,
         ?Closure $constraint = null,
@@ -2508,7 +2519,31 @@ final class PaperQueryBuilder
     {
         $key = $constraint === null ? 'r:'.$relation : 'c:'.$relation.':'.spl_object_id($constraint);
 
-        return $this->counters[$key] ??= self::relationFor($model, $relation)->counter($constraint);
+        if (isset($this->counters[$key])) {
+            return $this->counters[$key];
+        }
+
+        if ($constraint !== null) {
+            $message = sprintf(
+                'The relation constraint for %s sets a limit or offset, which would apply across every parent at once.',
+                $relation,
+            );
+
+            $constraint = self::withoutLimit($constraint, $message);
+        }
+
+        return $this->counters[$key] = self::relationFor($model, $relation)->counter($constraint);
+    }
+
+    private static function withoutLimit(Closure $constraint, string $message): Closure
+    {
+        return function (self $query) use ($constraint, $message): void {
+            $constraint($query);
+
+            if ($query->limitValue !== null || $query->offsetValue !== 0) {
+                throw new InvalidArgumentException($message);
+            }
+        };
     }
 
     /**
@@ -2577,18 +2612,12 @@ final class PaperQueryBuilder
             }
 
             if ($constraint !== null && count($models) > 1) {
-                $unlimited = $constraint;
+                $message = sprintf(
+                    'The eager load constraint for %s sets a limit or offset, which would apply across every parent at once. Load it per model instead.',
+                    $name,
+                );
 
-                $constraint = function (self $query) use ($unlimited, $name): void {
-                    $unlimited($query);
-
-                    if ($query->limitValue !== null || $query->offsetValue !== 0) {
-                        throw new InvalidArgumentException(sprintf(
-                            'The eager load constraint for %s sets a limit or offset, which would apply across every parent at once. Load it per model instead.',
-                            $name,
-                        ));
-                    }
-                };
+                $constraint = self::withoutLimit($constraint, $message);
             }
 
             $relation->eagerLoad($parents, $name, $constraint);
