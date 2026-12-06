@@ -210,6 +210,34 @@ trait Paper
     }
 
     /**
+     * @param  (Closure(PaperQueryBuilder<static>): mixed)|string|array<array-key, mixed>  $column
+     * @return PaperQueryBuilder<static>
+     */
+    public static function whereNot(
+        array|Closure|string $column,
+        null|bool|float|int|string $operator = null,
+        null|bool|float|int|string $value = null,
+    ): PaperQueryBuilder {
+        [$operator, $value] = func_num_args() === 2 ? ['=', $operator] : [$operator, $value];
+
+        return static::query()->whereNot($column, $operator, $value);
+    }
+
+    /**
+     * @param  (Closure(PaperQueryBuilder<static>): mixed)|string|array<array-key, mixed>  $column
+     * @return PaperQueryBuilder<static>
+     */
+    public static function orWhereNot(
+        array|Closure|string $column,
+        null|bool|float|int|string $operator = null,
+        null|bool|float|int|string $value = null,
+    ): PaperQueryBuilder {
+        [$operator, $value] = func_num_args() === 2 ? ['=', $operator] : [$operator, $value];
+
+        return static::query()->orWhereNot($column, $operator, $value);
+    }
+
+    /**
      * @param  (callable(PaperQueryBuilder<static>, mixed): mixed)|null  $callback
      * @param  (callable(PaperQueryBuilder<static>, mixed): mixed)|null  $default
      * @return PaperQueryBuilder<static>
@@ -634,6 +662,32 @@ trait Paper
         [$operator, $value] = func_num_args() === 2 ? ['=', $operator] : [$operator, $value];
 
         return static::query()->orWhereAll($columns, $operator, $value);
+    }
+
+    /**
+     * @param  array<int, string>  $columns
+     * @param  ?scalar  $operator
+     * @param  ?scalar  $value
+     * @return PaperQueryBuilder<static>
+     */
+    public static function whereNone(array $columns, mixed $operator = null, mixed $value = null): PaperQueryBuilder
+    {
+        [$operator, $value] = func_num_args() === 2 ? ['=', $operator] : [$operator, $value];
+
+        return static::query()->whereNone($columns, $operator, $value);
+    }
+
+    /**
+     * @param  array<int, string>  $columns
+     * @param  ?scalar  $operator
+     * @param  ?scalar  $value
+     * @return PaperQueryBuilder<static>
+     */
+    public static function orWhereNone(array $columns, mixed $operator = null, mixed $value = null): PaperQueryBuilder
+    {
+        [$operator, $value] = func_num_args() === 2 ? ['=', $operator] : [$operator, $value];
+
+        return static::query()->orWhereNone($columns, $operator, $value);
     }
 
     /**

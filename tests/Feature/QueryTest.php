@@ -129,6 +129,12 @@ it('groups conditions passed as a closure', function (): void {
     expect($posts->pluck('slug')->toArray())->toBe(['hello-world', 'second-post']);
 });
 
+it('ignores a closure that adds no conditions instead of matching every record in orWhere', function (): void {
+    $nothing = fn (PaperQueryBuilder $query): PaperQueryBuilder => $query->when(false, fn ($query) => $query);
+
+    expect(Post::where('slug', 'hello-world')->orWhere($nothing)->pluck('slug')->all())->toBe(['hello-world']);
+});
+
 it('treats the first orderBy as primary and later ones as tiebreakers', function (): void {
     $posts = Post::query()->orderBy('published')->orderBy('date')->get();
 
@@ -441,9 +447,54 @@ it('matches across columns with whereAny and whereAll', function (): void {
         ->and(Post::whereAll(['title', 'content'], 'like', '%post%')->count())->toBe(2);
 });
 
+it('negates a condition with whereNot, excluding records that lack the column like SQL does', function (): void {
+    expect(Post::whereNot('order', 1)->pluck('slug')->all())->toBe(['draft-post', 'second-post'])
+        ->and(Post::whereNot('author_slug', 'jane-doe')->pluck('slug')->all())->toBe(['hello-world']);
+});
+
+it('negates a whole group with whereNot, treating a missing column as unknown', function (): void {
+    PaperFake::fake(Post::class, [
+        'match' => ['status' => 'live', 'kind' => 'note'],
+        'known' => ['status' => 'draft', 'kind' => 'note'],
+        'partial-false' => ['kind' => 'page'],
+    ]);
+
+    $liveNote = fn (PaperQueryBuilder $query): PaperQueryBuilder => $query
+        ->where('status', 'live')
+        ->where('kind', 'note');
+
+    expect(Post::whereNot($liveNote)->pluck('slug')->all())->toBe(['known', 'partial-false']);
+});
+
+it('excludes records matching any column with whereNone', function (): void {
+    PaperFake::fake(Post::class, [
+        'match' => ['status' => 'note', 'kind' => 'page'],
+        'neither' => ['status' => 'draft', 'kind' => 'page'],
+    ]);
+
+    expect(Post::whereNone(['status', 'kind'], 'note')->pluck('slug')->all())->toBe(['neither']);
+});
+
+it('excludes a value of the wrong type from whereNot as whereNotLike does', function (): void {
+    $startsWithOne = fn (PaperQueryBuilder $query): PaperQueryBuilder => $query->whereLike('order', '1%');
+
+    expect(Post::whereNot($startsWithOne)->count())->toBe(0);
+});
+
+it('ors whereNot and whereNone onto an existing condition', function (): void {
+    expect(Post::where('slug', 'hello-world')->orWhereNot('order', '<', 3)->pluck('slug')->all())
+        ->toBe(['draft-post', 'hello-world'])
+        ->and(Post::where('slug', 'hello-world')->orWhereNone(['order'], '<', 3)->pluck('slug')->all())
+        ->toBe(['draft-post', 'hello-world']);
+});
+
 it('filters with whereIn and whereNotIn', function (): void {
     expect(Post::whereIn('order', [1, 2])->count())->toBe(2)
         ->and(Post::whereNotIn('order', [1])->count())->toBe(2);
+});
+
+it('returns every record for whereNotIn with an empty list, even those lacking the column', function (): void {
+    expect(Post::whereNotIn('author_slug', [])->count())->toBe(3);
 });
 
 it('matches whereIn loosely so frontmatter type quirks do not exclude records', function (): void {

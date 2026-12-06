@@ -50,7 +50,7 @@ use Throwable;
 /**
  * @template TModel of Model&PaperModel
  *
- * @phpstan-type Where array{type: string, boolean: string, column?: string, second?: string, operator?: string, value?: ?scalar, values?: array<int, scalar>, caseSensitive?: bool, wheres?: list<array{type: string, boolean: string}>, relation?: string, count?: int, constraint?: ?Closure}
+ * @phpstan-type Where array{type: string, boolean: string, column?: string, second?: string, operator?: string, value?: ?scalar, values?: array<int, scalar>, caseSensitive?: bool, wheres?: list<array{type: string, boolean: string}>, not?: bool, relation?: string, count?: int, constraint?: ?Closure}
  *
  * @phpstan-import-type ManifestEntry from PaperManifest
  * @phpstan-import-type ManifestFile from PaperManifest
@@ -737,15 +737,49 @@ final class PaperQueryBuilder
         return $this->where($column, $operator, $value, 'or');
     }
 
-    private function whereGroup(callable $callback, string $boolean): static
+    /**
+     * @param  (Closure(static): mixed)|string|array<array-key, mixed>  $column
+     */
+    public function whereNot(
+        array|Closure|string $column,
+        null|bool|float|int|string $operator = null,
+        null|bool|float|int|string $value = null,
+        string $boolean = 'and',
+    ): static {
+        [$operator, $value] = $this->resolveOperator($operator, $value, func_num_args() === 2);
+
+        $condition = fn (self $query): self => $query->where($column, $operator, $value);
+
+        return $this->whereGroup($condition, $boolean, not: true);
+    }
+
+    /**
+     * @param  (Closure(static): mixed)|string|array<array-key, mixed>  $column
+     */
+    public function orWhereNot(
+        array|Closure|string $column,
+        null|bool|float|int|string $operator = null,
+        null|bool|float|int|string $value = null,
+    ): static {
+        [$operator, $value] = $this->resolveOperator($operator, $value, func_num_args() === 2);
+
+        return $this->whereNot($column, $operator, $value, 'or');
+    }
+
+    private function whereGroup(callable $callback, string $boolean, bool $not = false): static
     {
         $nested = new self($this->source, $this->manifest, $this->modelClass);
         $callback($nested);
+
+        if ($nested->wheres === []) {
+            return $this;
+        }
 
         $this->wheres[] = [
             'type' => 'group',
             'wheres' => $nested->wheres,
             'boolean' => $boolean,
+            'not' => $not,
         ];
 
         return $this;
@@ -1211,6 +1245,36 @@ final class PaperQueryBuilder
         [$operator, $value] = $this->resolveOperator($operator, $value, func_num_args() === 2);
 
         return $this->whereAll($columns, $operator, $value, 'or');
+    }
+
+    /**
+     * @param  array<int, string>  $columns
+     * @param  ?scalar  $operator
+     * @param  ?scalar  $value
+     */
+    public function whereNone(
+        array $columns,
+        mixed $operator = null,
+        mixed $value = null,
+        string $boolean = 'and',
+    ): static {
+        [$operator, $value] = $this->resolveOperator($operator, $value, func_num_args() === 2);
+
+        $any = fn (self $query): self => $query->whereAny($columns, $operator, $value);
+
+        return $this->whereNot($any, boolean: $boolean);
+    }
+
+    /**
+     * @param  array<int, string>  $columns
+     * @param  ?scalar  $operator
+     * @param  ?scalar  $value
+     */
+    public function orWhereNone(array $columns, mixed $operator = null, mixed $value = null): static
+    {
+        [$operator, $value] = $this->resolveOperator($operator, $value, func_num_args() === 2);
+
+        return $this->whereNone($columns, $operator, $value, 'or');
     }
 
     public function whereNull(string $column, string $boolean = 'and'): static
@@ -2628,7 +2692,7 @@ final class PaperQueryBuilder
     {
         $resolve = fn (string $column): mixed => $this->attribute($model, $column);
 
-        return $this->matchesScopes($resolve, $model) && $this->matches($resolve, $this->wheres, $model);
+        return $this->matchesScopes($resolve, $model) && $this->matches($resolve, $this->wheres, $model) === true;
     }
 
     /**
@@ -2638,7 +2702,7 @@ final class PaperQueryBuilder
     {
         $resolve = fn (string $column): mixed => $this->recordValue($record, $column);
 
-        return $this->matchesScopes($resolve, null) && $this->matches($resolve, $this->wheres, null);
+        return $this->matchesScopes($resolve, null) && $this->matches($resolve, $this->wheres, null) === true;
     }
 
     /**
@@ -2647,7 +2711,7 @@ final class PaperQueryBuilder
     private function matchesScopes(Closure $resolve, ?Model $model): bool
     {
         foreach ($this->scopeWheres as $wheres) {
-            if (! $this->matches($resolve, $wheres, $model)) {
+            if ($this->matches($resolve, $wheres, $model) !== true) {
                 return false;
             }
         }
@@ -2700,7 +2764,7 @@ final class PaperQueryBuilder
      * @param  Closure(string): mixed  $resolve
      * @param  list<Where>  $wheres
      */
-    private function matches(Closure $resolve, array $wheres, ?Model $model): bool
+    private function matches(Closure $resolve, array $wheres, ?Model $model): ?bool
     {
         if ($wheres === []) {
             return true;
@@ -2711,24 +2775,49 @@ final class PaperQueryBuilder
 
         foreach ($wheres as $index => $where) {
             if ($index > 0 && $where['boolean'] === 'or') {
-                $result = $result || $group;
+                $result = self::either($result, $group);
                 $group = true;
             }
 
-            $group = $group && $this->evaluateWhere($resolve, $where, $model);
+            if ($group === false) {
+                continue;
+            }
+
+            $condition = $this->evaluateWhere($resolve, $where, $model);
+
+            $group = match (true) {
+                $condition === false => false,
+                $group === null || $condition === null => null,
+                default => true,
+            };
         }
 
-        return $result || $group;
+        return self::either($result, $group);
+    }
+
+    private static function either(?bool $left, ?bool $right): ?bool
+    {
+        return match (true) {
+            $left === true || $right === true => true,
+            $left === null || $right === null => null,
+            default => false,
+        };
     }
 
     /**
      * @param  Closure(string): mixed  $resolve
      * @param  Where  $where
      */
-    private function evaluateWhere(Closure $resolve, array $where, ?Model $model): bool
+    private function evaluateWhere(Closure $resolve, array $where, ?Model $model): ?bool
     {
         if ($where['type'] === 'group') {
-            return $this->matches($resolve, $where['wheres'] ?? [], $model);
+            $matched = $this->matches($resolve, $where['wheres'] ?? [], $model);
+
+            if (! ($where['not'] ?? false) || $matched === null) {
+                return $matched;
+            }
+
+            return ! $matched;
         }
 
         if ($where['type'] === 'has') {
@@ -2749,38 +2838,59 @@ final class PaperQueryBuilder
         $pattern = (string) ($expected ?? '');
         $caseSensitive = $where['caseSensitive'] ?? false;
 
+        if (in_array($where['type'], ['in', 'notIn'], true) && $values === []) {
+            return $where['type'] === 'notIn';
+        }
+
+        $nullSafe = in_array($where['type'], ['null', 'notNull'], true)
+            || in_array($operator, ['==', '===', '!=='], true);
+
+        if ($value === null && ! $nullSafe) {
+            return null;
+        }
+
+        if (in_array($operator, ['like', 'not like'], true) && ! is_string($value)) {
+            return null;
+        }
+
+        if ($where['type'] === 'column') {
+            $second = $resolve($where['second'] ?? '');
+
+            return $second === null && ! $nullSafe ? null : $this->evaluateCondition($value, $operator, $second);
+        }
+
         return match ($where['type']) {
-            'in' => $value !== null && $this->evaluateIn($value, $values),
-            'notIn' => $value !== null && ! $this->evaluateIn($value, $values),
+            'in' => $this->evaluateIn($value, $values),
+            'notIn' => ! $this->evaluateIn($value, $values),
             'contains' => is_array($value)
-                && array_any($value, fn (mixed $item): bool => $this->evaluateCondition($item, '=', $expected)),
-            'like' => is_string($value) && $this->evaluateLike($value, $pattern, $caseSensitive),
-            'notLike' => is_string($value) && ! $this->evaluateLike($value, $pattern, $caseSensitive),
-            'regexp' => is_string($value) && preg_match($pattern, $value) === 1,
-            'notRegexp' => is_string($value) && preg_match($pattern, $value) === 0,
+                ? array_any($value, fn (mixed $item): bool => $this->evaluateCondition($item, '=', $expected))
+                : null,
+            'like' => is_string($value) ? $this->evaluateLike($value, $pattern, $caseSensitive) : null,
+            'notLike' => is_string($value) ? ! $this->evaluateLike($value, $pattern, $caseSensitive) : null,
+            'regexp' => is_string($value) ? preg_match($pattern, $value) === 1 : null,
+            'notRegexp' => is_string($value) ? preg_match($pattern, $value) === 0 : null,
             'null' => $value === null,
             'notNull' => $value !== null,
-            'between' => $value !== null && $this->evaluateBetween($value, $values),
-            'notBetween' => $value !== null && ! $this->evaluateBetween($value, $values),
+            'between' => $this->evaluateBetween($value, $values),
+            'notBetween' => ! $this->evaluateBetween($value, $values),
             'date', 'year', 'month', 'day' => $this->evaluateDate($value, $where['type'], $operator, $expected),
-            'column' => $this->evaluateCondition($value, $operator, $resolve($where['second'] ?? '')),
             default => $this->evaluateCondition($value, $operator, $expected),
         };
     }
 
-    private function evaluateDate(mixed $value, string $part, string $operator, mixed $expected): bool
+    private function evaluateDate(mixed $value, string $part, string $operator, mixed $expected): ?bool
     {
         $date = $this->toDate($value);
 
         if ($date === null) {
-            return false;
+            return null;
         }
 
         if ($part === 'date') {
             $bound = $this->toDate($expected);
 
             if ($bound === null) {
-                return false;
+                return null;
             }
 
             return $this->evaluateCondition($date->format('Y-m-d'), $operator, $bound->format('Y-m-d'));
