@@ -36,6 +36,9 @@ use JacobJoergensen\LaravelPaper\Exceptions\ContentPathNotFoundException;
 use JacobJoergensen\LaravelPaper\Exceptions\FileParseException;
 use JacobJoergensen\LaravelPaper\Exceptions\InvalidModelException;
 use JacobJoergensen\LaravelPaper\Exceptions\InvalidSlugException;
+use JacobJoergensen\LaravelPaper\Exceptions\PaperException;
+use JacobJoergensen\LaravelPaper\Relations\BelongsToManyPaper;
+use JacobJoergensen\LaravelPaper\Relations\BelongsToPaper;
 use JacobJoergensen\LaravelPaper\Relations\PaperRelation;
 use JacobJoergensen\LaravelPaper\StorageAdapters\BestEffortWriter;
 use JacobJoergensen\LaravelPaper\StorageAdapters\DiskAdapter;
@@ -1589,9 +1592,9 @@ final class PaperQueryBuilder
     /**
      * @internal
      *
-     * @return array{checked: int, failures: list<array{path: string, error: string}>}
+     * @return array{checked: int, failures: list<array{path: ?string, error: string}>}
      */
-    public function validateFiles(): array
+    public function validateFiles(bool $relations = false): array
     {
         $source = $this->source;
 
@@ -1602,6 +1605,27 @@ final class PaperQueryBuilder
         $files = $this->manifest->index($source, $listing);
         $failures = $this->ignoredFiles($listing, $files);
         $reader = BestEffortWriter::of($source->adapter);
+        $references = [];
+
+        if ($relations) {
+            foreach ($this->model()->paperRelations() as $relation) {
+                if (! $relation instanceof BelongsToPaper && ! $relation instanceof BelongsToManyPaper) {
+                    continue;
+                }
+
+                try {
+                    $related = self::forModel($relation->relatedClass)->withoutGlobalScopes();
+                    $slugs = $related->pluck('slug');
+                } catch (PaperException $e) {
+                    $error = sprintf('Cannot check %s: %s', $relation->foreignKey, $e->getMessage());
+                    $failures[] = ['path' => null, 'error' => $error];
+
+                    continue;
+                }
+
+                $references[] = ['relation' => $relation, 'existing' => $slugs->flip()];
+            }
+        }
 
         foreach ($files as $slug => $info) {
             try {
@@ -1619,6 +1643,21 @@ final class PaperQueryBuilder
                     'version' => $read['version'],
                 ]);
                 $model->toArray();
+
+                foreach ($references as ['relation' => $relation, 'existing' => $existing]) {
+                    foreach ($relation->referencedKeys($model) as $key) {
+                        if (! $existing->has($key)) {
+                            $error = sprintf(
+                                '%s references missing %s "%s"',
+                                $relation->foreignKey,
+                                class_basename($relation->relatedClass),
+                                $key,
+                            );
+
+                            $failures[] = ['path' => $info['path'], 'error' => $error];
+                        }
+                    }
+                }
             } catch (Throwable $e) {
                 $failures[] = ['path' => $info['path'], 'error' => $e->getMessage()];
             }

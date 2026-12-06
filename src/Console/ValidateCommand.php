@@ -14,6 +14,7 @@ final class ValidateCommand extends PaperCommand
 {
     protected $signature = 'paper:validate
                             {model?* : Paper model classes, defaults to every model in app/Models}
+                            {--relations : Also report references to records that do not exist}
                             {--json : Print the failures as JSON instead of console output}';
 
     protected $description = 'Check that every content file is read, parses, and hydrates';
@@ -41,7 +42,8 @@ final class ValidateCommand extends PaperCommand
     protected function runFor(string $model): void
     {
         try {
-            $result = PaperQueryBuilder::forModel($model)->validateFiles();
+            $relations = $this->option('relations') === true;
+            $result = PaperQueryBuilder::forModel($model)->validateFiles($relations);
         } catch (PaperException $e) {
             $this->record($model, null, $e->getMessage());
 

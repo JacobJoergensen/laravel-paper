@@ -34,6 +34,11 @@ final class InvalidSlugException extends InvalidArgumentException implements Pap
         return new self("The '$column' attribute on $model '$slug' must be a list of slugs.");
     }
 
+    public static function notASlug(string $column, string $model, string $slug): self
+    {
+        return new self("The '$column' attribute on $model '$slug' must be a slug.");
+    }
+
     public static function missing(): self
     {
         return new self('A slug is required to create a record.');

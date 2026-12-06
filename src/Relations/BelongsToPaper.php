@@ -8,6 +8,7 @@ use Closure;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use JacobJoergensen\LaravelPaper\Contracts\PaperModel;
+use JacobJoergensen\LaravelPaper\Exceptions\InvalidSlugException;
 use JacobJoergensen\LaravelPaper\PaperQueryBuilder;
 
 /**
@@ -93,5 +94,29 @@ final readonly class BelongsToPaper extends PaperRelation
 
             $parent->setRelation($relationName, $related);
         }
+    }
+
+    /**
+     * @internal
+     *
+     * @return list<int|string>
+     */
+    public function referencedKeys(Model $parent): array
+    {
+        $value = $parent->getAttribute($this->foreignKey);
+
+        if ($value === null || $value === '') {
+            return [];
+        }
+
+        if (! is_string($value) && ! is_int($value)) {
+            throw InvalidSlugException::notASlug(
+                $this->foreignKey,
+                $parent::class,
+                (string) $this->keyOf($parent, $parent->getKeyName()),
+            );
+        }
+
+        return [$value];
     }
 }

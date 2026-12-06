@@ -23,7 +23,7 @@ final readonly class BelongsToManyPaper extends PaperRelation
      */
     public function query(): PaperQueryBuilder
     {
-        $slugs = $this->slugsOf($this->parent);
+        $slugs = $this->referencedKeys($this->parent);
 
         return PaperQueryBuilder::forModel($this->relatedClass)->whereIn($this->relatedKeyName(), $slugs);
     }
@@ -58,7 +58,7 @@ final readonly class BelongsToManyPaper extends PaperRelation
         }
 
         return function (Model $parent) use ($existing): int {
-            $slugs = $this->slugsOf($parent);
+            $slugs = $this->referencedKeys($parent);
 
             return count(array_filter($slugs, fn (int|string $slug): bool => isset($existing[$slug])));
         };
@@ -73,7 +73,7 @@ final readonly class BelongsToManyPaper extends PaperRelation
         $slugs = [];
 
         foreach ($parents as $parent) {
-            foreach ($this->slugsOf($parent) as $slug) {
+            foreach ($this->referencedKeys($parent) as $slug) {
                 $slugs[$slug] = true;
             }
         }
@@ -97,9 +97,11 @@ final readonly class BelongsToManyPaper extends PaperRelation
     }
 
     /**
+     * @internal
+     *
      * @return list<int|string>
      */
-    private function slugsOf(Model $parent): array
+    public function referencedKeys(Model $parent): array
     {
         $value = $parent->getAttribute($this->foreignKey);
 
@@ -118,7 +120,7 @@ final readonly class BelongsToManyPaper extends PaperRelation
     {
         $ordered = $this->newCollection();
 
-        foreach ($this->slugsOf($parent) as $slug) {
+        foreach ($this->referencedKeys($parent) as $slug) {
             if (isset($related[$slug])) {
                 $ordered->push($related[$slug]);
             }
