@@ -521,6 +521,36 @@ it('filters with whereNull and whereNotNull', function (): void {
         ->and(Post::whereNotNull('author_slug')->count())->toBe(1);
 });
 
+it('treats a column as null when its cast or accessor turns the value into null', function (Post $model): void {
+    expect($model::whereNull('title')->count())->toBe(3);
+})->with([
+    'array cast' => fn (): Post => new class extends Post
+    {
+        /**
+         * @return array<string, string>
+         */
+        protected function casts(): array
+        {
+            return ['title' => 'array'];
+        }
+    },
+    'accessor over a built-in cast' => fn (): Post => new class extends Post
+    {
+        /**
+         * @return array<string, string>
+         */
+        protected function casts(): array
+        {
+            return ['title' => 'string'];
+        }
+
+        public function getTitleAttribute(): null
+        {
+            return null;
+        }
+    },
+]);
+
 it('filters with whereContains on an array field', function (): void {
     expect(Post::whereContains('tags', 'laravel')->count())->toBe(1)
         ->and(Post::whereContains('tags', 'php')->count())->toBe(0);

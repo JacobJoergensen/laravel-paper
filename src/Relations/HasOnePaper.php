@@ -7,6 +7,7 @@ namespace JacobJoergensen\LaravelPaper\Relations;
 use Closure;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
+use InvalidArgumentException;
 use JacobJoergensen\LaravelPaper\Contracts\PaperModel;
 use JacobJoergensen\LaravelPaper\PaperQueryBuilder;
 
@@ -18,11 +19,58 @@ use JacobJoergensen\LaravelPaper\PaperQueryBuilder;
 final readonly class HasOnePaper extends PaperRelation
 {
     /**
+     * @param  class-string<TRelated>  $relatedClass
+     */
+    public function __construct(
+        Model $parent,
+        string $relatedClass,
+        string $foreignKey,
+        private ?string $pickColumn = null,
+        private string $pickDirection = 'asc',
+    ) {
+        parent::__construct($parent, $relatedClass, $foreignKey);
+    }
+
+    /**
+     * @return self<TRelated>
+     */
+    public function latestOfMany(?string $column = null): self
+    {
+        return $this->ofMany($column ?? $this->createdAtColumn(), 'max');
+    }
+
+    /**
+     * @return self<TRelated>
+     */
+    public function oldestOfMany(?string $column = null): self
+    {
+        return $this->ofMany($column ?? $this->createdAtColumn(), 'min');
+    }
+
+    /**
+     * @return self<TRelated>
+     */
+    public function ofMany(string $column, string $aggregate = 'max'): self
+    {
+        $direction = match (strtolower($aggregate)) {
+            'max' => 'desc',
+            'min' => 'asc',
+            default => throw new InvalidArgumentException(
+                sprintf("Aggregate '%s' is not supported; ofMany picks a record with max or min.", $aggregate)
+            ),
+        };
+
+        return new self($this->parent, $this->relatedClass, $this->foreignKey, $column, $direction);
+    }
+
+    /**
      * @return PaperQueryBuilder<TRelated>
      */
     public function query(): PaperQueryBuilder
     {
-        return $this->hasMany()->query();
+        $query = $this->hasMany()->query();
+
+        return $this->picked($query);
     }
 
     /**
@@ -38,7 +86,23 @@ final readonly class HasOnePaper extends PaperRelation
      */
     public function counter(?Closure $constraint): callable
     {
-        return $this->hasMany()->counter($constraint);
+        $column = $this->pickColumn;
+
+        if ($column === null) {
+            return $this->hasMany()->counter($constraint);
+        }
+
+        $present = function (PaperQueryBuilder $query) use ($column, $constraint): void {
+            $query->whereNotNull($column);
+
+            if ($constraint !== null) {
+                $constraint($query);
+            }
+        };
+
+        $count = $this->hasMany()->counter($present);
+
+        return fn (Model $parent): int => min(1, $count($parent));
     }
 
     /**
@@ -59,6 +123,7 @@ final readonly class HasOnePaper extends PaperRelation
         }
 
         $query = PaperQueryBuilder::forModel($this->relatedClass)->whereIn($this->foreignKey, $parentKeys);
+        $query = $this->picked($query);
 
         if ($constraint !== null) {
             $constraint($query);
@@ -80,6 +145,32 @@ final readonly class HasOnePaper extends PaperRelation
 
             $parent->setRelation($relationName, $related);
         }
+    }
+
+    /**
+     * @param  PaperQueryBuilder<TRelated>  $query
+     * @return PaperQueryBuilder<TRelated>
+     */
+    private function picked(PaperQueryBuilder $query): PaperQueryBuilder
+    {
+        if ($this->pickColumn === null) {
+            return $query;
+        }
+
+        return $query->whereNotNull($this->pickColumn)
+            ->orderBy($this->pickColumn, $this->pickDirection)
+            ->orderBy($this->relatedKeyName(), $this->pickDirection);
+    }
+
+    private function createdAtColumn(): string
+    {
+        $relatedClass = $this->relatedClass;
+        $related = new $relatedClass;
+        $column = $related->usesTimestamps() ? $related->getCreatedAtColumn() : null;
+
+        return $column ?? throw new InvalidArgumentException(
+            sprintf('%s does not use timestamps; pass the column to pick by.', $relatedClass)
+        );
     }
 
     /**

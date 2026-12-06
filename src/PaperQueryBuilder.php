@@ -61,6 +61,12 @@ final class PaperQueryBuilder
 
     private const array EQUALITY_OPERATORS = ['=', '==', '===', '!=', '<>', '!=='];
 
+    private const array NULL_KEEPING_CASTS = [
+        'int', 'integer', 'real', 'float', 'double', 'decimal', 'string', 'bool', 'boolean',
+        'date', 'datetime', 'custom_datetime', 'immutable_date', 'immutable_datetime',
+        'immutable_custom_datetime', 'timestamp',
+    ];
+
     private const string WINDOWS_RESERVED_NAME = '/^(CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³]) *(\.|$)/iu';
 
     /**
@@ -2032,12 +2038,17 @@ final class PaperQueryBuilder
         $model = $this->model();
         $root = explode('.', $column, 2)[0];
 
-        return $root !== $this->updatedAtColumn()
-            && $root !== $this->source->driver->bodyColumn()
-            && ! array_key_exists($root, $this->withCount)
-            && ! method_exists($model, $root)
+        return $this->storedAsIs($root)
             && ! $this->hasCastOrMutator($model, $column)
             && ! $this->hasCastOrMutator($model, $root);
+    }
+
+    private function storedAsIs(string $column): bool
+    {
+        return $column !== $this->updatedAtColumn()
+            && $column !== $this->source->driver->bodyColumn()
+            && ! array_key_exists($column, $this->withCount)
+            && ! method_exists($this->model(), $column);
     }
 
     private function hasCastOrMutator(Model $model, string $column): bool
@@ -2053,6 +2064,7 @@ final class PaperQueryBuilder
      */
     private function whereColumns(array $wheres): array
     {
+        $model = $this->model();
         $columns = [];
 
         foreach ($wheres as $where) {
@@ -2069,7 +2081,20 @@ final class PaperQueryBuilder
             } elseif (($where['type'] ?? null) === 'has') {
                 continue;
             } elseif (isset($where['column']) && is_string($where['column'])) {
-                $columns[] = $where['column'];
+                $column = $where['column'];
+                $nullCheck = in_array($where['type'] ?? null, ['null', 'notNull'], true);
+                $cast = $model->getCasts()[$column] ?? null;
+                $castType = is_string($cast) ? explode(':', $cast, 2)[0] : null;
+
+                $keepsNull = in_array($castType, self::NULL_KEEPING_CASTS, true)
+                    && ! $model->hasGetMutator($column)
+                    && $this->storedAsIs($column);
+
+                if ($nullCheck && $keepsNull) {
+                    continue;
+                }
+
+                $columns[] = $column;
 
                 if (isset($where['second']) && is_string($where['second'])) {
                     $columns[] = $where['second'];

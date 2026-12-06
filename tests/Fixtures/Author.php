@@ -29,4 +29,28 @@ final class Author extends PaperModel
     {
         return $this->hasOnePaper(Post::class);
     }
+
+    /**
+     * @return HasOnePaper<Post>
+     */
+    public function latestPost(): HasOnePaper
+    {
+        return $this->hasOnePaper(Post::class)->latestOfMany('created_at');
+    }
+
+    /**
+     * @return HasOnePaper<DatedPost>
+     */
+    public function latestDatedPost(): HasOnePaper
+    {
+        return $this->hasOnePaper(DatedPost::class)->latestOfMany();
+    }
+
+    /**
+     * @return HasOnePaper<Post>
+     */
+    public function oldestPost(): HasOnePaper
+    {
+        return $this->hasOnePaper(Post::class)->oldestOfMany('date');
+    }
 }

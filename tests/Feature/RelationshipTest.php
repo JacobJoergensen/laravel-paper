@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\LazyLoadingViolationException;
 use JacobJoergensen\LaravelPaper\Testing\PaperFake;
 use JacobJoergensen\LaravelPaper\Tests\Fixtures\Author;
+use JacobJoergensen\LaravelPaper\Tests\Fixtures\DatedPost;
 use JacobJoergensen\LaravelPaper\Tests\Fixtures\Post;
 
 beforeEach(function (): void {
@@ -62,6 +63,74 @@ it('picks the lowest slug for a hasOne when several records match, lazily or eag
 
 it('eager loads null for a hasOne when no record matches', function (): void {
     expect(Author::with('firstPost')->find('jane-doe')->firstPost)->toBeNull();
+});
+
+it('picks the newest value with latestOfMany, lazily or eagerly', function (): void {
+    PaperFake::fake(Post::class, [
+        'a-old' => ['author_slug' => 'john-doe', 'created_at' => '2024-01-01'],
+        'b-new' => ['author_slug' => 'john-doe', 'created_at' => '2024-03-01'],
+        'c-mid' => ['author_slug' => 'john-doe', 'created_at' => '2024-02-01'],
+    ]);
+
+    expect(Author::find('john-doe')->latestPost?->slug)->toBe('b-new')
+        ->and(Author::with('latestPost')->find('john-doe')->latestPost?->slug)->toBe('b-new');
+});
+
+it('picks the lowest value of the given column with oldestOfMany', function (): void {
+    PaperFake::fake(Post::class, [
+        'a-late' => ['author_slug' => 'john-doe', 'date' => '2024-05-01'],
+        'b-early' => ['author_slug' => 'john-doe', 'date' => '2024-01-01'],
+    ]);
+
+    expect(Author::find('john-doe')->oldestPost?->slug)->toBe('b-early');
+});
+
+it('skips records without the column in latestOfMany, and has agrees', function (): void {
+    PaperFake::fake(Post::class, [
+        'dated' => ['author_slug' => 'john-doe', 'created_at' => '2024-01-01'],
+        'undated' => ['author_slug' => 'jane-doe'],
+    ]);
+
+    expect(Author::find('jane-doe')->latestPost)->toBeNull()
+        ->and(Author::has('latestPost')->pluck('slug')->all())->toBe(['john-doe']);
+});
+
+it('breaks a tie by slug in the same direction as latestOfMany', function (): void {
+    PaperFake::fake(Post::class, [
+        'a-tie' => ['author_slug' => 'john-doe', 'created_at' => '2024-01-01'],
+        'b-tie' => ['author_slug' => 'john-doe', 'created_at' => '2024-01-01'],
+    ]);
+
+    expect(Author::find('john-doe')->latestPost?->slug)->toBe('b-tie');
+});
+
+it('defaults latestOfMany to the created-at column of a model with timestamps', function (): void {
+    PaperFake::fake(DatedPost::class, [
+        'a-old' => ['author_slug' => 'john-doe', 'date' => '2024-01-01'],
+        'b-new' => ['author_slug' => 'john-doe', 'date' => '2024-03-01'],
+    ]);
+
+    expect(Author::find('john-doe')->latestDatedPost?->slug)->toBe('b-new');
+});
+
+it('requires a column for latestOfMany when the related model has no timestamps', function (): void {
+    expect(fn () => new Author()->firstPost()->latestOfMany())
+        ->toThrow(InvalidArgumentException::class, 'does not use timestamps');
+});
+
+it('counts a relation picked with latestOfMany as at most one', function (): void {
+    PaperFake::fake(Post::class, [
+        'a' => ['author_slug' => 'john-doe', 'created_at' => '2024-01-01'],
+        'b' => ['author_slug' => 'john-doe', 'created_at' => '2024-02-01'],
+        'c' => ['author_slug' => 'john-doe', 'created_at' => '2024-03-01'],
+    ]);
+
+    expect(Author::withCount('latestPost')->find('john-doe')->latest_post_count)->toBe(1);
+});
+
+it('rejects an aggregate other than max or min in ofMany', function (): void {
+    expect(fn () => new Author()->firstPost()->ofMany('date', 'sum'))
+        ->toThrow(InvalidArgumentException::class, "Aggregate 'sum' is not supported");
 });
 
 it('resolves a belongsTo on property access and holds on to the result', function (): void {
