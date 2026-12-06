@@ -2,7 +2,10 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Collection;
 use JacobJoergensen\LaravelPaper\PaperQueryBuilder;
+use JacobJoergensen\LaravelPaper\Relations\BelongsToManyPaper;
+use JacobJoergensen\LaravelPaper\Relations\BelongsToPaper;
 use JacobJoergensen\LaravelPaper\Testing\PaperFake;
 use JacobJoergensen\LaravelPaper\Tests\Fixtures\Author;
 use JacobJoergensen\LaravelPaper\Tests\Fixtures\Post;
@@ -132,4 +135,94 @@ it('narrows the related query with a constraint passed to has and doesntHave', f
     expect(Post::has('author', '>=', 1, 'and', $other)->get())->toBeEmpty()
         ->and(Post::doesntHave('author', 'and', $other)->get()->pluck('slug')->all())
         ->toBe(['draft-post', 'hello-world', 'second-post']);
+});
+
+it('filters by the record a belongsTo relation points at', function (Closure $authors, array $expected): void {
+    PaperFake::fake(Post::class, [
+        'by-john' => ['author_slug' => 'john-doe'],
+        'by-jane' => ['author_slug' => 'jane-doe'],
+    ]);
+
+    $slugs = Post::whereBelongsTo($authors())->pluck('slug')->all();
+
+    expect($slugs)->toBe($expected);
+})->with([
+    'model' => [fn (): ?Author => Author::find('john-doe'), ['by-john']],
+    'collection' => [fn (): Collection => Author::all(), ['by-jane', 'by-john']],
+]);
+
+it('filters by a record listed in a belongsToMany relation', function (Closure $topics, array $expected): void {
+    PaperFake::fake(Topic::class, [
+        'go' => ['topic_slugs' => ['pest']],
+        'laravel' => [],
+        'pest' => [],
+        'php' => ['topic_slugs' => ['laravel']],
+    ]);
+
+    $slugs = Topic::whereAttachedTo($topics(), 'links')->pluck('slug')->all();
+
+    expect($slugs)->toBe($expected);
+})->with([
+    'model' => [fn (): ?Topic => Topic::find('laravel'), ['php']],
+    'collection' => [fn (): Collection => Topic::whereIn('slug', ['laravel', 'pest'])->get(), ['go', 'php']],
+]);
+
+it('adds whereBelongsTo and whereAttachedTo with or', function (): void {
+    PaperFake::fake(Topic::class, [
+        'laravel' => [],
+        'pest' => [],
+        'php' => ['topic_slugs' => ['laravel']],
+    ]);
+
+    $john = Author::find('john-doe');
+    $laravel = Topic::find('laravel');
+    $posts = Post::where('slug', 'second-post')->orWhereBelongsTo($john)->pluck('slug')->all();
+    $topics = Topic::where('slug', 'pest')->orWhereAttachedTo($laravel, 'links')->pluck('slug')->all();
+
+    expect($posts)->toBe(['hello-world', 'second-post'])
+        ->and($topics)->toBe(['pest', 'php']);
+});
+
+it('rejects a relation of the wrong type in whereBelongsTo and whereAttachedTo', function (Closure $query, string $expected): void {
+    PaperFake::fake(Topic::class, ['laravel' => []]);
+
+    expect($query)->toThrow(BadMethodCallException::class, $expected);
+})->with([
+    'whereBelongsTo' => [
+        fn () => Author::whereBelongsTo(Post::find('hello-world'), 'posts'),
+        'must return '.BelongsToPaper::class,
+    ],
+    'whereAttachedTo' => [
+        fn () => Topic::whereAttachedTo(Topic::find('laravel'), 'linkedFrom'),
+        'must return '.BelongsToManyPaper::class,
+    ],
+]);
+
+it('rejects whereBelongsTo unless every model has a slug', function (Closure $related): void {
+    expect(fn () => Post::whereBelongsTo($related()))
+        ->toThrow(InvalidArgumentException::class, 'whereBelongsTo needs one or more models, each with a slug');
+})->with([
+    'empty collection' => fn (): Collection => new Collection,
+    'unsaved model' => fn (): Author => new Author,
+    'collection with an unsaved model' => fn (): Collection => new Collection([Author::find('john-doe'), new Author]),
+]);
+
+it('looks up the plural relation name by default in whereAttachedTo', function (): void {
+    PaperFake::fake(Topic::class, ['laravel' => []]);
+
+    expect(fn () => Topic::whereAttachedTo(Topic::find('laravel')))
+        ->toThrow(BadMethodCallException::class, Topic::class.'::topics does not exist');
+});
+
+it('keeps a record without a list when whereAttachedTo is negated', function (): void {
+    PaperFake::fake(Topic::class, [
+        'laravel' => [],
+        'php' => ['topic_slugs' => ['laravel']],
+    ]);
+
+    $laravel = Topic::find('laravel');
+    $linkedToLaravel = fn (PaperQueryBuilder $query) => $query->whereAttachedTo($laravel, 'links');
+    $slugs = Topic::whereNot($linkedToLaravel)->pluck('slug')->all();
+
+    expect($slugs)->toBe(['laravel']);
 });

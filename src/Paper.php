@@ -297,6 +297,50 @@ trait Paper
     }
 
     /**
+     * @param  Model|Collection<int, Model>  $related
+     * @return PaperQueryBuilder<static>
+     */
+    public static function whereBelongsTo(
+        Collection|Model $related,
+        ?string $relationshipName = null,
+    ): PaperQueryBuilder {
+        return static::query()->whereBelongsTo($related, $relationshipName);
+    }
+
+    /**
+     * @param  Model|Collection<int, Model>  $related
+     * @return PaperQueryBuilder<static>
+     */
+    public static function orWhereBelongsTo(
+        Collection|Model $related,
+        ?string $relationshipName = null,
+    ): PaperQueryBuilder {
+        return static::query()->orWhereBelongsTo($related, $relationshipName);
+    }
+
+    /**
+     * @param  Model|Collection<int, Model>  $related
+     * @return PaperQueryBuilder<static>
+     */
+    public static function whereAttachedTo(
+        Collection|Model $related,
+        ?string $relationshipName = null,
+    ): PaperQueryBuilder {
+        return static::query()->whereAttachedTo($related, $relationshipName);
+    }
+
+    /**
+     * @param  Model|Collection<int, Model>  $related
+     * @return PaperQueryBuilder<static>
+     */
+    public static function orWhereAttachedTo(
+        Collection|Model $related,
+        ?string $relationshipName = null,
+    ): PaperQueryBuilder {
+        return static::query()->orWhereAttachedTo($related, $relationshipName);
+    }
+
+    /**
      * @return PaperQueryBuilder<static>
      */
     public static function whereContains(string $column, bool|float|int|string $value): PaperQueryBuilder

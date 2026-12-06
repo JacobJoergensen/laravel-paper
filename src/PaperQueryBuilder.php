@@ -379,9 +379,12 @@ final class PaperQueryBuilder
     /**
      * @internal
      *
-     * @return PaperRelation<Model&PaperModel>
+     * @template TRelation of PaperRelation<Model&PaperModel> = PaperRelation<Model&PaperModel>
+     *
+     * @param  class-string<TRelation>  $type
+     * @return TRelation
      */
-    public static function relationFor(Model $model, string $name): PaperRelation
+    public static function relationFor(Model $model, string $name, string $type = PaperRelation::class): PaperRelation
     {
         if (! method_exists($model, $name)) {
             throw new BadMethodCallException(sprintf('Relation %s::%s does not exist.', $model::class, $name));
@@ -389,9 +392,9 @@ final class PaperQueryBuilder
 
         $relation = $model->{$name}();
 
-        if (! $relation instanceof PaperRelation) {
+        if (! $relation instanceof $type) {
             throw new BadMethodCallException(
-                sprintf('Relation %s::%s must return %s.', $model::class, $name, PaperRelation::class)
+                sprintf('Relation %s::%s must return %s.', $model::class, $name, $type)
             );
         }
 
@@ -966,6 +969,80 @@ final class PaperQueryBuilder
         [$operator, $value] = $this->resolveOperator($operator, $value, func_num_args() === 3);
 
         return $this->whereRelation($relation, $column, $operator, $value, 'or');
+    }
+
+    /**
+     * @param  Model|Collection<int, Model>  $related
+     */
+    public function whereBelongsTo(
+        Collection|Model $related,
+        ?string $relationshipName = null,
+        string $boolean = 'and',
+    ): static {
+        $keys = self::relatedKeys($related, 'whereBelongsTo');
+        $relatedModel = $related instanceof Model ? $related : $related->firstOrFail();
+        $relationshipName ??= Str::camel(class_basename($relatedModel));
+        $relation = self::relationFor($this->model(), $relationshipName, BelongsToPaper::class);
+
+        return $this->whereIn($relation->foreignKey, $keys, $boolean);
+    }
+
+    /**
+     * @param  Model|Collection<int, Model>  $related
+     */
+    public function orWhereBelongsTo(Collection|Model $related, ?string $relationshipName = null): static
+    {
+        return $this->whereBelongsTo($related, $relationshipName, 'or');
+    }
+
+    /**
+     * @param  Model|Collection<int, Model>  $related
+     */
+    public function whereAttachedTo(
+        Collection|Model $related,
+        ?string $relationshipName = null,
+        string $boolean = 'and',
+    ): static {
+        $keys = self::relatedKeys($related, 'whereAttachedTo');
+        $relatedModel = $related instanceof Model ? $related : $related->firstOrFail();
+        $relationshipName ??= Str::plural(Str::camel(class_basename($relatedModel)));
+        $relation = self::relationFor($this->model(), $relationshipName, BelongsToManyPaper::class);
+        $column = $relation->foreignKey;
+
+        return $this->where(function (self $query) use ($column, $keys): void {
+            $query->whereNotNull($column);
+
+            $query->where(function (self $listed) use ($column, $keys): void {
+                foreach ($keys as $key) {
+                    $listed->orWhereContains($column, $key);
+                }
+            });
+        }, boolean: $boolean);
+    }
+
+    /**
+     * @param  Model|Collection<int, Model>  $related
+     */
+    public function orWhereAttachedTo(Collection|Model $related, ?string $relationshipName = null): static
+    {
+        return $this->whereAttachedTo($related, $relationshipName, 'or');
+    }
+
+    /**
+     * @param  Model|Collection<int, Model>  $related
+     * @return non-empty-list<int|string>
+     */
+    private static function relatedKeys(Collection|Model $related, string $method): array
+    {
+        $models = $related instanceof Model ? [$related] : $related->all();
+        $keys = array_map(fn (Model $model): mixed => $model->getKey(), $models);
+        $slugs = array_filter($keys, fn (mixed $key): bool => is_string($key) || is_int($key));
+
+        if ($slugs === [] || $slugs !== $keys) {
+            throw new InvalidArgumentException(sprintf('%s needs one or more models, each with a slug.', $method));
+        }
+
+        return array_values($slugs);
     }
 
     private function addHasWhere(
