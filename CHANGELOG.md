@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## Version 2.0.0-alpha.2 (2026-12-08)
 * Added `hasOnePaper` for one-to-one relations, picking the lowest slug or a column with `latestOfMany`, `oldestOfMany` and `ofMany`
 * Added `--relations` to `paper:validate` to report references to missing records
 * Added `withWhereHas` to filter by a relation and eager load the matching records in one call
@@ -15,7 +15,7 @@
 * Optimized `exists` to stop at the first match instead of sorting every record
 * Optimized `save`, `delete` and body reads to resolve the content path fewer times
 * Optimized eager loading of `hasManyPaper` relations
-* Fixed `pluck`, `min` and `max` returning a string instead of a date for timestamp columns
+* Fixed `pluck` returning a string instead of a date for `created_at`
 * Fixed `withoutGlobalScope` not removing a global scope's `inRandomOrder`
 * Fixed `whereHas` and `withCount` applying a constraint's `limit` across every parent instead of rejecting it
 * Fixed `orWhere` with a closure that adds no conditions matching every record
