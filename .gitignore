@@ -11,3 +11,13 @@ benchmarks/.fixtures
 benchmarks/.opcache
 benchmarks/RESULTS.md
 storage
+/.claude/
+/.codex/
+/.cursor/
+/.gemini/
+/.agents/
+/.agent/
+/.junie/
+/.opencode/
+/AGENTS.override.md
+/GEMINI.md

@@ -23,6 +23,16 @@ Before opening one:
 
 Keep the diff focused. Don't bundle a fix with a refactor.
 
+## AI-assisted contributions
+
+AI tools are welcome, but disclose them:
+
+- Say in the pull request which tool and model you used, and for what. Write the description yourself.
+- Name the tool and model at the end of every commit message with substantial AI help: `Assisted-by: AGENT:MODEL`, for example `Assisted-by: Claude:claude-opus-5-5`.
+- An AI is never a co-author and never signs off. You are the author.
+
+You have read, understood and tested every line. Disclosing AI use does not shift that responsibility. Pull requests with undisclosed or unreviewed AI output are closed.
+
 ## Coding standards
 
 Strict types everywhere, return types on every method, no magic where explicit works, no unnecessary abstractions.
