@@ -264,9 +264,13 @@ trait Paper
      * @param  array<int, scalar>  $values
      * @return PaperQueryBuilder<static>
      */
-    public static function whereIn(string $column, array $values): PaperQueryBuilder
-    {
-        return static::query()->whereIn($column, $values);
+    public static function whereIn(
+        string $column,
+        array $values,
+        string $boolean = 'and',
+        bool $not = false,
+    ): PaperQueryBuilder {
+        return static::query()->whereIn($column, $values, $boolean, $not);
     }
 
     /**
@@ -359,9 +363,14 @@ trait Paper
     /**
      * @return PaperQueryBuilder<static>
      */
-    public static function whereLike(string $column, string $value, bool $caseSensitive = false): PaperQueryBuilder
-    {
-        return static::query()->whereLike($column, $value, $caseSensitive);
+    public static function whereLike(
+        string $column,
+        string $value,
+        bool $caseSensitive = false,
+        string $boolean = 'and',
+        bool $not = false,
+    ): PaperQueryBuilder {
+        return static::query()->whereLike($column, $value, $caseSensitive, $boolean, $not);
     }
 
     /**
@@ -770,9 +779,13 @@ trait Paper
      * @param  array{0: scalar, 1: scalar}  $values
      * @return PaperQueryBuilder<static>
      */
-    public static function whereBetween(string $column, array $values): PaperQueryBuilder
-    {
-        return static::query()->whereBetween($column, $values);
+    public static function whereBetween(
+        string $column,
+        array $values,
+        string $boolean = 'and',
+        bool $not = false,
+    ): PaperQueryBuilder {
+        return static::query()->whereBetween($column, $values, $boolean, $not);
     }
 
     /**

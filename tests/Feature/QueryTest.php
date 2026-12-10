@@ -549,6 +549,18 @@ it('filters with whereBetween and whereNotBetween', function (): void {
         ->and(Post::whereNotBetween('order', [1, 2])->count())->toBe(1);
 });
 
+it('negates whereIn, whereLike and whereBetween called on the model with not', function (): void {
+    expect(Post::whereIn('order', [1], not: true)->count())->toBe(2)
+        ->and(Post::whereLike('slug', 'hello%', not: true)->count())->toBe(2)
+        ->and(Post::whereBetween('order', [1, 2], not: true)->count())->toBe(1);
+});
+
+it('does not negate whereIn, whereLike and whereBetween on the model when passed a boolean', function (): void {
+    expect(Post::whereIn('order', [1], 'and')->count())->toBe(1)
+        ->and(Post::whereLike('slug', 'hello%', false, 'and')->count())->toBe(1)
+        ->and(Post::whereBetween('order', [1, 2], 'and')->count())->toBe(2);
+});
+
 it('reads whereBetween bounds by position so array keys do not matter', function (): void {
     expect(Post::whereBetween('order', ['low' => 1, 'high' => 2])->count())->toBe(2);
 });

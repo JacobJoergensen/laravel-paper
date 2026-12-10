@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+* Fixed `whereIn`, `whereLike` and `whereBetween` called on the model not accepting `$not`
+
 ## Version 2.0.0-alpha.2 (2026-12-08)
 * Added `hasOnePaper` for one-to-one relations, picking the lowest slug or a column with `latestOfMany`, `oldestOfMany` and `ofMany`
 * Added `--relations` to `paper:validate` to report references to missing records
