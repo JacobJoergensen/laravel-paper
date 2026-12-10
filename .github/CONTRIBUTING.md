@@ -31,7 +31,7 @@ AI tools are welcome, but disclose them:
 - Name the tool and model at the end of every commit message with substantial AI help: `Assisted-by: AGENT:MODEL`, for example `Assisted-by: Claude:claude-opus-5-5`.
 - An AI is never a co-author and never signs off. You are the author.
 
-You have read, understood and tested every line. Disclosing AI use does not shift that responsibility. Pull requests with undisclosed or unreviewed AI output are closed.
+You are responsible for every line you submit. Read, understand and test it. Disclosing AI use does not change that. Pull requests with undisclosed or unreviewed AI output are closed.
 
 ## Coding standards
 
