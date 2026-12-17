@@ -50,7 +50,7 @@ use Throwable;
 /**
  * @template TModel of Model&PaperModel
  *
- * @phpstan-type Where array{type: string, boolean: string, column?: string, second?: string, operator?: string, value?: ?scalar, values?: array<int, scalar>, caseSensitive?: bool, wheres?: list<array{type: string, boolean: string}>, not?: bool, relation?: string, count?: int, constraint?: ?Closure}
+ * @phpstan-type Where array{type: string, boolean: string, column?: string, second?: string, operator?: string, value?: ?scalar, values?: array<int, scalar>, caseSensitive?: bool, wheres?: list<array{type: string, boolean: string}>, not?: bool, relation?: string, count?: int, constraint?: ?Closure, lookup?: array<int|string, int>}
  *
  * @phpstan-import-type ManifestEntry from PaperManifest
  * @phpstan-import-type ManifestFile from PaperManifest
@@ -1012,13 +1012,7 @@ final class PaperQueryBuilder
         $column = $relation->foreignKey;
 
         return $this->where(function (self $query) use ($column, $keys): void {
-            $query->whereNotNull($column);
-
-            $query->where(function (self $listed) use ($column, $keys): void {
-                foreach ($keys as $key) {
-                    $listed->orWhereContains($column, $key);
-                }
-            });
+            $query->whereNotNull($column)->whereContainsAny($column, $keys);
         }, boolean: $boolean);
     }
 
@@ -1098,12 +1092,20 @@ final class PaperQueryBuilder
      */
     public function whereIn(string $column, array $values, string $boolean = 'and', bool $not = false): static
     {
-        $this->wheres[] = [
+        $where = [
             'type' => $not ? 'notIn' : 'in',
             'column' => $column,
             'values' => $values,
             'boolean' => $boolean,
         ];
+
+        $strings = array_filter($values, is_string(...));
+
+        if (count($strings) === count($values)) {
+            $where['lookup'] = array_flip($strings);
+        }
+
+        $this->wheres[] = $where;
 
         return $this;
     }
@@ -1147,6 +1149,23 @@ final class PaperQueryBuilder
     public function orWhereContains(string $column, bool|float|int|string $value): static
     {
         return $this->whereContains($column, $value, 'or');
+    }
+
+    /**
+     * @internal
+     *
+     * @param  list<int|string>  $values
+     */
+    public function whereContainsAny(string $column, array $values): static
+    {
+        $this->wheres[] = [
+            'type' => 'containsAny',
+            'column' => $column,
+            'lookup' => array_flip($values),
+            'boolean' => 'and',
+        ];
+
+        return $this;
     }
 
     public function whereLike(
@@ -2946,6 +2965,7 @@ final class PaperQueryBuilder
         $operator = $where['operator'] ?? '=';
         $expected = $where['value'] ?? null;
         $values = $where['values'] ?? [];
+        $lookup = $where['lookup'] ?? [];
         $pattern = (string) ($expected ?? '');
         $caseSensitive = $where['caseSensitive'] ?? false;
 
@@ -2971,10 +2991,16 @@ final class PaperQueryBuilder
         }
 
         return match ($where['type']) {
-            'in' => $this->evaluateIn($value, $values),
-            'notIn' => ! $this->evaluateIn($value, $values),
+            'in' => $this->evaluateIn($value, $values, $lookup),
+            'notIn' => ! $this->evaluateIn($value, $values, $lookup),
             'contains' => is_array($value)
                 ? array_any($value, fn (mixed $item): bool => $this->evaluateCondition($item, '=', $expected))
+                : null,
+            'containsAny' => is_array($value)
+                ? array_any(
+                    $value,
+                    fn (mixed $item): bool => (is_string($item) || is_int($item)) && isset($lookup[$item]),
+                )
                 : null,
             'like' => is_string($value) ? $this->evaluateLike($value, $pattern, $caseSensitive) : null,
             'notLike' => is_string($value) ? ! $this->evaluateLike($value, $pattern, $caseSensitive) : null,
@@ -3074,9 +3100,14 @@ final class PaperQueryBuilder
 
     /**
      * @param  array<array-key, scalar>  $values
+     * @param  array<int|string, int>  $lookup
      */
-    private function evaluateIn(mixed $value, array $values): bool
+    private function evaluateIn(mixed $value, array $values, array $lookup): bool
     {
+        if ($lookup !== [] && is_string($value)) {
+            return isset($lookup[$value]);
+        }
+
         return array_any($values, fn (mixed $candidate): bool => $this->evaluateCondition($value, '=', $candidate));
     }
 

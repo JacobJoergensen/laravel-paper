@@ -853,8 +853,9 @@ it('exposes every where clause of the query builder as a static method on the mo
     foreach ($builder->getMethods(ReflectionMethod::IS_PUBLIC) as $method) {
         $name = $method->getName();
         $isClause = str_starts_with($name, 'where') || str_starts_with($name, 'orWhere');
+        $isInternal = str_contains((string) $method->getDocComment(), '@internal');
 
-        if ($isClause && ! method_exists(Post::class, $name)) {
+        if ($isClause && ! $isInternal && ! method_exists(Post::class, $name)) {
             $missing[] = $name;
         }
     }

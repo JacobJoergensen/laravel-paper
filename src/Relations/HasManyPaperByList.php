@@ -60,13 +60,7 @@ final readonly class HasManyPaperByList extends PaperRelation
         $grouped = [];
 
         if ($parentKeys !== []) {
-            $listingAny = function (PaperQueryBuilder $query) use ($parentKeys): void {
-                foreach ($parentKeys as $key) {
-                    $query->orWhereContains($this->foreignKey, $key);
-                }
-            };
-
-            $query = PaperQueryBuilder::forModel($this->relatedClass)->where($listingAny);
+            $query = PaperQueryBuilder::forModel($this->relatedClass)->whereContainsAny($this->foreignKey, $parentKeys);
 
             if ($constraint !== null) {
                 $constraint($query);
