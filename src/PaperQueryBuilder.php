@@ -2700,7 +2700,10 @@ final class PaperQueryBuilder
         return $this->counters[$key] = self::relationFor($model, $relation)->counter($constraint);
     }
 
-    private static function withoutLimit(Closure $constraint, string $message): Closure
+    /**
+     * @internal
+     */
+    public static function withoutLimit(Closure $constraint, string $message): Closure
     {
         return function (self $query) use ($constraint, $message): void {
             $constraint($query);

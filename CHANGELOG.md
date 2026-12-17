@@ -1,9 +1,11 @@
 # Changelog
 
 ## Unreleased
+* Added a closure and a column array to `ofMany` to limit which records it picks from
 * Fixed `whereIn`, `whereLike` and `whereBetween` called on the model not accepting `$not`
 * Fixed relations on a loaded model reading another content path after `getContentPath` changed
 * Fixed concurrent `save` and `delete` calls leaving an outdated record in the manifest
+* Fixed `whereHas`, `withCount` and eager-load constraints on `latestOfMany`, `oldestOfMany` and `ofMany` choosing among filtered records instead of testing the picked one
 
 ## Version 2.0.0-alpha.2 (2026-12-08)
 * Added `hasOnePaper` for one-to-one relations, picking the lowest slug or a column with `latestOfMany`, `oldestOfMany` and `ofMany`

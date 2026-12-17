@@ -141,6 +141,69 @@ it('counts a relation picked with latestOfMany as at most one', function (): voi
     expect(Author::withCount('latestPost')->find('john-doe')->latest_post_count)->toBe(1);
 });
 
+it('loads null when the latestOfMany pick fails an eager-load constraint', function (): void {
+    PaperFake::fake(Post::class, [
+        'a-published' => ['author_slug' => 'john-doe', 'created_at' => '2024-01-01', 'published' => true],
+        'b-draft' => ['author_slug' => 'john-doe', 'created_at' => '2024-03-01', 'published' => false],
+    ]);
+
+    $published = fn (PaperQueryBuilder $query): PaperQueryBuilder => $query->where('published', true);
+    $author = Author::with(['latestPost' => $published])->find('john-doe');
+
+    expect($author->latestPost)->toBeNull();
+});
+
+it('excludes a parent from whereHas when its latestOfMany pick fails the constraint', function (): void {
+    PaperFake::fake(Post::class, [
+        'a-published' => ['author_slug' => 'john-doe', 'created_at' => '2024-01-01', 'published' => true],
+        'b-draft' => ['author_slug' => 'john-doe', 'created_at' => '2024-03-01', 'published' => false],
+    ]);
+
+    $published = fn (PaperQueryBuilder $query): PaperQueryBuilder => $query->where('published', true);
+
+    expect(Author::whereHas('latestPost', $published)->get())->toBeEmpty();
+});
+
+it('finds nothing when the latestOfMany query is constrained to records other than the pick', function (): void {
+    PaperFake::fake(Post::class, [
+        'a-published' => ['author_slug' => 'john-doe', 'created_at' => '2024-01-01', 'published' => true],
+        'b-draft' => ['author_slug' => 'john-doe', 'created_at' => '2024-03-01', 'published' => false],
+    ]);
+
+    $query = Author::find('john-doe')->latestPost()->query();
+
+    expect($query->where('published', true)->first())->toBeNull();
+});
+
+it('picks among the records the ofMany closure allows', function (): void {
+    PaperFake::fake(Post::class, [
+        'a-published' => ['author_slug' => 'john-doe', 'created_at' => '2024-01-01', 'published' => true],
+        'b-draft' => ['author_slug' => 'john-doe', 'created_at' => '2024-03-01', 'published' => false],
+    ]);
+
+    expect(Author::find('john-doe')->latestPublishedPost?->slug)->toBe('a-published');
+});
+
+it('rejects a limit in the ofMany closure', function (): void {
+    $limited = fn (PaperQueryBuilder $query): PaperQueryBuilder => $query->limit(1);
+    $relation = Author::find('john-doe')->firstPost()->ofMany(['created_at' => 'max'], $limited);
+
+    expect(fn (): mixed => $relation->getResults())
+        ->toThrow(InvalidArgumentException::class, 'sets a limit or offset');
+});
+
+it('applies an eager-load constraint before picking on a hasOne without ofMany', function (): void {
+    PaperFake::fake(Post::class, [
+        'a-draft' => ['author_slug' => 'john-doe', 'published' => false],
+        'b-published' => ['author_slug' => 'john-doe', 'published' => true],
+    ]);
+
+    $published = fn (PaperQueryBuilder $query): PaperQueryBuilder => $query->where('published', true);
+    $author = Author::with(['firstPost' => $published])->find('john-doe');
+
+    expect($author->firstPost?->slug)->toBe('b-published');
+});
+
 it('rejects an aggregate other than max or min in ofMany', function (): void {
     expect(fn () => new Author()->firstPost()->ofMany('date', 'sum'))
         ->toThrow(InvalidArgumentException::class, "Aggregate 'sum' is not supported");

@@ -20,13 +20,15 @@ final readonly class HasOnePaper extends PaperRelation
 {
     /**
      * @param  class-string<TRelated>  $relatedClass
+     * @param  array<string, 'asc'|'desc'>  $pickOrder
+     * @param  ?Closure(PaperQueryBuilder<TRelated>): mixed  $candidates
      */
     public function __construct(
         Model $parent,
         string $relatedClass,
         string $foreignKey,
-        private ?string $pickColumn = null,
-        private string $pickDirection = 'asc',
+        private array $pickOrder = [],
+        private ?Closure $candidates = null,
     ) {
         parent::__construct($parent, $relatedClass, $foreignKey);
     }
@@ -48,26 +50,44 @@ final readonly class HasOnePaper extends PaperRelation
     }
 
     /**
+     * @param  string|array<string, string>  $column
+     * @param  string|Closure(PaperQueryBuilder<TRelated>): mixed  $aggregate
      * @return self<TRelated>
      */
-    public function ofMany(string $column, string $aggregate = 'max'): self
+    public function ofMany(array|string $column, Closure|string $aggregate = 'max'): self
     {
-        $direction = match (strtolower($aggregate)) {
+        $keyName = $this->relatedKeyName();
+        $columns = is_string($column) ? [$column => $aggregate, $keyName => $aggregate] : $column;
+        $columns[$keyName] ??= 'max';
+
+        $pickOrder = array_map(fn (Closure|string $columnAggregate) => match (
+            is_string($columnAggregate) ? strtolower($columnAggregate) : null
+        ) {
             'max' => 'desc',
             'min' => 'asc',
-            default => throw new InvalidArgumentException(
-                sprintf("Aggregate '%s' is not supported; ofMany picks a record with max or min.", $aggregate)
-            ),
-        };
+            default => throw new InvalidArgumentException(sprintf(
+                "Aggregate '%s' is not supported; ofMany picks a record with max or min.",
+                is_string($columnAggregate) ? $columnAggregate : get_debug_type($columnAggregate),
+            )),
+        }, $columns);
 
-        return new self($this->parent, $this->relatedClass, $this->foreignKey, $column, $direction);
+        $candidates = $aggregate instanceof Closure ? $aggregate : null;
+
+        return new self($this->parent, $this->relatedClass, $this->foreignKey, $pickOrder, $candidates);
     }
 
     public function query(): PaperQueryBuilder
     {
         $query = $this->hasMany()->query();
 
-        return $this->picked($query);
+        if ($this->pickOrder === []) {
+            return $query;
+        }
+
+        $winners = $this->winners($query);
+
+        return PaperQueryBuilder::forModel($this->relatedClass)
+            ->whereIn($this->relatedKeyName(), array_values($winners));
     }
 
     /**
@@ -80,52 +100,55 @@ final readonly class HasOnePaper extends PaperRelation
 
     public function counter(?Closure $constraint): callable
     {
-        $column = $this->pickColumn;
-
-        if ($column === null) {
+        if ($this->pickOrder === []) {
             return $this->hasMany()->counter($constraint);
         }
 
-        $present = function (PaperQueryBuilder $query) use ($column, $constraint): void {
-            $query->whereNotNull($column);
+        $winners = $this->winners(PaperQueryBuilder::forModel($this->relatedClass));
+        $query = PaperQueryBuilder::forModel($this->relatedClass)
+            ->whereIn($this->relatedKeyName(), array_values($winners));
 
-            if ($constraint !== null) {
-                $constraint($query);
+        if ($constraint !== null) {
+            $constraint($query);
+        }
+
+        $passing = $this->existingKeys($query);
+        $counts = [];
+
+        foreach ($winners as $parentKey => $relatedKey) {
+            if (isset($passing[$relatedKey])) {
+                $counts[$parentKey] = 1;
             }
-        };
+        }
 
-        $count = $this->hasMany()->counter($present);
-
-        return fn (Model $parent): int => min(1, $count($parent));
+        return $this->countByParent($counts);
     }
 
     public function eagerLoad(Collection $parents, string $relationName, ?Closure $constraint): void
     {
         $parentKeyName = $this->parent->getKeyName();
         $parentKeys = $this->collectKeys($parents, $parentKeyName);
-
-        if ($parentKeys === []) {
-            foreach ($parents as $parent) {
-                $parent->setRelation($relationName, null);
-            }
-
-            return;
-        }
-
-        $query = PaperQueryBuilder::forModel($this->relatedClass)->whereIn($this->foreignKey, $parentKeys);
-
-        if ($constraint !== null) {
-            $constraint($query);
-        }
-
-        $query = $this->picked($query);
         $firstByKey = [];
 
-        foreach ($query->get() as $model) {
-            $key = $this->keyOf($model, $this->foreignKey);
+        if ($parentKeys !== []) {
+            $query = PaperQueryBuilder::forModel($this->relatedClass)->whereIn($this->foreignKey, $parentKeys);
 
-            if ($key !== null) {
-                $firstByKey[$key] ??= $model;
+            if ($this->pickOrder !== []) {
+                $winners = $this->winners($query);
+                $query = PaperQueryBuilder::forModel($this->relatedClass)
+                    ->whereIn($this->relatedKeyName(), array_values($winners));
+            }
+
+            if ($constraint !== null) {
+                $constraint($query);
+            }
+
+            foreach ($query->get() as $model) {
+                $key = $this->keyOf($model, $this->foreignKey);
+
+                if ($key !== null) {
+                    $firstByKey[$key] ??= $model;
+                }
             }
         }
 
@@ -139,17 +162,42 @@ final readonly class HasOnePaper extends PaperRelation
 
     /**
      * @param  PaperQueryBuilder<TRelated>  $query
-     * @return PaperQueryBuilder<TRelated>
+     * @return array<int|string, int|string>
      */
-    private function picked(PaperQueryBuilder $query): PaperQueryBuilder
+    private function winners(PaperQueryBuilder $query): array
     {
-        if ($this->pickColumn === null) {
-            return $query;
+        if ($this->candidates !== null) {
+            $message = sprintf(
+                'The ofMany constraint for %s sets a limit or offset, which would apply across every parent at once.',
+                $this->relatedClass,
+            );
+
+            $candidates = PaperQueryBuilder::withoutLimit($this->candidates, $message);
+            $candidates($query);
         }
 
-        return $query->whereNotNull($this->pickColumn)
-            ->reorder($this->pickColumn, $this->pickDirection)
-            ->orderBy($this->relatedKeyName(), $this->pickDirection);
+        $query->reorder();
+
+        foreach ($this->pickOrder as $column => $direction) {
+            $query->whereNotNull($column)->orderBy($column, $direction);
+        }
+
+        $parentKeys = $query->pluck($this->foreignKey)->all();
+        $relatedKeys = $query->pluck($this->relatedKeyName())->all();
+        $winners = [];
+
+        foreach ($parentKeys as $index => $parentKey) {
+            $relatedKey = $relatedKeys[$index];
+
+            if (
+                (is_string($parentKey) || is_int($parentKey))
+                && (is_string($relatedKey) || is_int($relatedKey))
+            ) {
+                $winners[$parentKey] ??= $relatedKey;
+            }
+        }
+
+        return $winners;
     }
 
     private function createdAtColumn(): string

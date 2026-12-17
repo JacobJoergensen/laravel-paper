@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Events\Dispatcher;
 use JacobJoergensen\LaravelPaper\Cache\PaperManifest;
+use JacobJoergensen\LaravelPaper\Testing\PaperFake;
 use JacobJoergensen\LaravelPaper\Tests\Fixtures\Author;
 use JacobJoergensen\LaravelPaper\Tests\Fixtures\Post;
 use JacobJoergensen\LaravelPaper\Tests\Fixtures\PostObserver;
@@ -61,6 +62,22 @@ it('does not fire retrieved for the related models a has query only counts', fun
     Author::has('posts')->get();
 
     expect(PostObserver::$events)->toBe([]);
+});
+
+it('fires retrieved only for the record a latestOfMany relation picks', function (): void {
+    PostObserver::$events = [];
+
+    PaperFake::fake(Post::class, [
+        'a' => ['author_slug' => 'john-doe', 'created_at' => '2024-01-01'],
+        'b' => ['author_slug' => 'john-doe', 'created_at' => '2024-02-01'],
+        'c' => ['author_slug' => 'john-doe', 'created_at' => '2024-03-01'],
+    ]);
+
+    $author = Author::find('john-doe');
+
+    $author->latestPost;
+
+    expect(PostObserver::$events)->toBe(['retrieved']);
 });
 
 it('fires retrieved only for the models on the requested page', function (): void {
