@@ -1824,6 +1824,16 @@ trait Paper
         return true;
     }
 
+    /**
+     * @param  Collection<array-key, mixed>|array<array-key, mixed>|int|string  $ids
+     */
+    public static function destroy($ids): int
+    {
+        $ids = func_num_args() > 1 ? func_get_args() : $ids;
+
+        return app(PaperManifest::class)->deferring(fn (): int => parent::destroy($ids));
+    }
+
     public function newQuery(): never
     {
         throw UnsupportedDatabaseQueryException::forModel(static::class);

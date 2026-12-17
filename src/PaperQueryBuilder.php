@@ -532,15 +532,17 @@ final class PaperQueryBuilder
      */
     private function writeEach(Closure $write): int
     {
-        $written = 0;
+        return $this->manifest->deferring(function () use ($write): int {
+            $written = 0;
 
-        foreach ($this->getModels() as $model) {
-            if ($write($model)) {
-                $written++;
+            foreach ($this->getModels() as $model) {
+                if ($write($model)) {
+                    $written++;
+                }
             }
-        }
 
-        return $written;
+            return $written;
+        });
     }
 
     /**

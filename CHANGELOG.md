@@ -4,6 +4,7 @@
 * Added a closure and a column array to `ofMany` to limit which records it picks from
 * Optimized eager loading a `hasManyPaperByList` relation and `whereAttachedTo` for many slugs
 * Optimized `whereIn` and `whereNotIn` with many string values
+* Optimized `update`, `delete`, `increment`, `decrement` and `destroy` on many records to write the manifest once
 * Fixed `whereIn`, `whereLike` and `whereBetween` called on the model not accepting `$not`
 * Fixed relations on a loaded model reading another content path after `getContentPath` changed
 * Fixed concurrent `save` and `delete` calls leaving an outdated record in the manifest

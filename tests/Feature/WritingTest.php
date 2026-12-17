@@ -2,8 +2,10 @@
 
 declare(strict_types=1);
 
+use Illuminate\Cache\Events\KeyWritten;
 use Illuminate\Database\Eloquent\Casts\AsCollection;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
 use JacobJoergensen\LaravelPaper\Attributes\ContentPath;
 use JacobJoergensen\LaravelPaper\Attributes\Driver;
@@ -296,6 +298,43 @@ it('mass updates only the records matching the query, bypassing fillable', funct
     expect($count)->toBe(2)
         ->and(Post::find('__save_test__bulk_a')->status)->toBe('published')
         ->and(Post::find('__save_test__bulk_c')->status)->toBe('draft');
+});
+
+it('stores the manifest once for a mass update, with every change in it', function (): void {
+    config(['paper.watch' => false]);
+    app()->forgetInstance(PaperManifest::class);
+    PaperFake::fake(Post::class, ['one' => [], 'two' => [], 'three' => []]);
+    Post::all();
+
+    $stored = 0;
+
+    Event::listen(KeyWritten::class, function (KeyWritten $event) use (&$stored): void {
+        if (is_array($event->value)) {
+            $stored++;
+        }
+    });
+
+    Post::query()->update(['title' => 'Changed']);
+    app()->forgetScopedInstances();
+
+    expect($stored)->toBe(1)
+        ->and(Post::where('title', 'Changed')->count())->toBe(3);
+});
+
+it('shows each saved listener of a mass update the records saved before it', function (): void {
+    config(['paper.watch' => false]);
+    app()->forgetInstance(PaperManifest::class);
+    PaperFake::fake(Post::class, ['one' => [], 'two' => []]);
+
+    $seen = [];
+
+    Post::saved(function () use (&$seen): void {
+        $seen[] = Post::where('title', 'Changed')->count();
+    });
+
+    Post::query()->update(['title' => 'Changed']);
+
+    expect($seen)->toBe([1, 2]);
 });
 
 it('keeps the record queryable when the file delete fails', function (): void {

@@ -28,6 +28,8 @@ final class PaperManifest
 {
     private const string PREFIX = 'paper:manifest:';
 
+    private const int DEFER_NANOSECONDS = 1_000_000_000;
+
     /**
      * @var array<string, array<string, ManifestEntry>>
      */
@@ -37,6 +39,15 @@ final class PaperManifest
      * @var array<string, array<string, ManifestFile>>
      */
     private array $listings = [];
+
+    private int $deferring = 0;
+
+    /**
+     * @var array<string, list<Closure(array<string, ManifestEntry>): array<string, ManifestEntry>>>
+     */
+    private array $deferred = [];
+
+    private ?int $deferredAt = null;
 
     public function __construct(
         private readonly Repository $cache,
@@ -53,6 +64,8 @@ final class PaperManifest
      */
     public function records(ContentSource $source): array
     {
+        $this->publishDeferred();
+
         $key = $this->key($source);
 
         return $this->trusted($key) ?? $this->rebuild($source, $key);
@@ -63,6 +76,8 @@ final class PaperManifest
      */
     public function reconcile(ContentSource $source): array
     {
+        $this->publishDeferred();
+
         $key = $this->key($source);
 
         unset($this->listings[$key]);
@@ -333,6 +348,8 @@ final class PaperManifest
      */
     public function recordsFor(ContentSource $source, array $slugs): array
     {
+        $this->publishDeferred();
+
         $found = [];
 
         if (! $this->watch) {
@@ -414,6 +431,8 @@ final class PaperManifest
      */
     public function slugs(ContentSource $source): array
     {
+        $this->publishDeferred();
+
         $key = $this->key($source);
         $entries = $this->trusted($key) ?? $this->listing($source, $key);
 
@@ -537,6 +556,27 @@ final class PaperManifest
         return $entries;
     }
 
+    /**
+     * @template TResult
+     *
+     * @param  Closure(): TResult  $work
+     * @return TResult
+     */
+    public function deferring(Closure $work): mixed
+    {
+        $this->deferring++;
+
+        try {
+            return $work();
+        } finally {
+            $this->deferring--;
+
+            if ($this->deferring === 0) {
+                $this->publishDeferred();
+            }
+        }
+    }
+
     public function flush(ContentSource $source): void
     {
         $this->invalidate($this->key($source));
@@ -549,6 +589,42 @@ final class PaperManifest
     {
         $this->listings = [];
 
+        if ($this->deferring === 0) {
+            $this->publish($key, $change);
+
+            return;
+        }
+
+        $this->deferred[$key][] = $change;
+        $this->deferredAt ??= hrtime(true);
+
+        if (hrtime(true) - $this->deferredAt >= self::DEFER_NANOSECONDS) {
+            $this->publishDeferred();
+        }
+    }
+
+    private function publishDeferred(): void
+    {
+        $deferred = $this->deferred;
+        $this->deferred = [];
+        $this->deferredAt = null;
+
+        foreach ($deferred as $key => $changes) {
+            $this->publish($key, function (array $entries) use ($changes): array {
+                foreach ($changes as $change) {
+                    $entries = $change($entries);
+                }
+
+                return $entries;
+            });
+        }
+    }
+
+    /**
+     * @param  Closure(array<string, ManifestEntry>): array<string, ManifestEntry>  $change
+     */
+    private function publish(string $key, Closure $change): void
+    {
         try {
             $merged = $this->locked($key, function () use ($key, $change): array {
                 $revision = $this->revision($key);
