@@ -132,6 +132,10 @@ trait Paper
      */
     public static function all($columns = ['*']): Collection
     {
+        if ((array) $columns !== ['*']) {
+            throw UnsupportedDatabaseQueryException::forColumns(static::class);
+        }
+
         return static::query()->get();
     }
 
@@ -140,6 +144,10 @@ trait Paper
      */
     public static function find(mixed $id, $columns = ['*']): ?static
     {
+        if ((array) $columns !== ['*']) {
+            throw UnsupportedDatabaseQueryException::forColumns(static::class);
+        }
+
         if ($id === null) {
             return null;
         }
@@ -1832,6 +1840,33 @@ trait Paper
     public function newQueryForRestoration(mixed $ids): never
     {
         throw UnsupportedDatabaseQueryException::forModel(static::class);
+    }
+
+    /**
+     * @param  array<string, mixed>  $options
+     */
+    public function saveOrFail(array $options = []): never
+    {
+        throw UnsupportedDatabaseQueryException::forMethod(static::class, 'saveOrFail');
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     * @param  array<string, mixed>  $options
+     */
+    public function updateOrFail(array $attributes = [], array $options = []): never
+    {
+        throw UnsupportedDatabaseQueryException::forMethod(static::class, 'updateOrFail');
+    }
+
+    public function deleteOrFail(): never
+    {
+        throw UnsupportedDatabaseQueryException::forMethod(static::class, 'deleteOrFail');
+    }
+
+    public function refreshForUpdate(): never
+    {
+        throw UnsupportedDatabaseQueryException::forMethod(static::class, 'refreshForUpdate');
     }
 
     /**

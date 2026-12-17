@@ -242,6 +242,27 @@ it('refuses to hand out a database query builder', function (): void {
         ->and(fn () => Post::on('mysql'))->toThrow($unsupported);
 });
 
+it('rejects a column list instead of loading every column anyway', function (): void {
+    $unsupported = UnsupportedDatabaseQueryException::class;
+    $message = 'cannot load a subset of columns';
+
+    expect(fn () => Post::all(['title']))->toThrow($unsupported, $message)
+        ->and(fn () => Post::find('hello-world', ['title']))->toThrow($unsupported, $message);
+});
+
+it('refuses the Eloquent methods that need a database transaction or lock', function (): void {
+    $post = Post::find('hello-world');
+
+    $unsupported = UnsupportedDatabaseQueryException::class;
+    $message = 'does not cover a Paper file write';
+
+    expect(fn () => $post->saveOrFail())->toThrow($unsupported, $message)
+        ->and(fn () => $post->updateOrFail(['title' => 'Changed']))->toThrow($unsupported, 'Post::updateOrFail()')
+        ->and(fn () => $post->deleteOrFail())->toThrow($unsupported, $message)
+        ->and(fn () => $post->refreshForUpdate())->toThrow($unsupported, $message)
+        ->and($post->isDirty())->toBeFalse();
+});
+
 it('uses slug as primary key', function (): void {
     $post = Post::find('hello-world');
 
