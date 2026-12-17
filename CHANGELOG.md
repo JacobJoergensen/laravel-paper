@@ -7,6 +7,7 @@
 * Fixed concurrent `save` and `delete` calls leaving an outdated record in the manifest
 * Fixed `whereHas`, `withCount` and eager-load constraints on `latestOfMany`, `oldestOfMany` and `ofMany` choosing among filtered records instead of testing the picked one
 * Fixed `all` and `find` ignoring a column list. They now throw `UnsupportedDatabaseQueryException`
+* Fixed a class implementing `PaperModel` without the `Paper` trait passing as a Paper model
 * Fixed `saveOrFail`, `updateOrFail`, `deleteOrFail` and `refreshForUpdate` going through a database connection. They now throw `UnsupportedDatabaseQueryException`
 
 ## Version 2.0.0-alpha.2 (2026-12-08)

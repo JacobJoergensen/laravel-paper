@@ -257,7 +257,10 @@ final class PaperQueryBuilder
     private static function resolveFor(string $modelClass): array
     {
         if (! isset(self::$resolved[$modelClass])) {
-            if (! is_subclass_of($modelClass, PaperModel::class)) {
+            if (
+                ! is_subclass_of($modelClass, PaperModel::class)
+                || ! in_array(Paper::class, class_uses_recursive($modelClass), true)
+            ) {
                 throw InvalidModelException::missingContract($modelClass);
             }
 

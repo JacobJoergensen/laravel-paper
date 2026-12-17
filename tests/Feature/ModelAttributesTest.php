@@ -62,6 +62,62 @@ it('throws when resolving the driver of a model without the PaperModel interface
         ->toThrow(InvalidModelException::class, ContractlessPost::class.' is not a Paper model');
 });
 
+it('throws when resolving the driver of a class that does not exist', function (): void {
+    expect(fn (): DriverContract => PaperQueryBuilder::driverFor('App\Models\Missing'))
+        ->toThrow(InvalidModelException::class, 'App\Models\Missing is not a Paper model');
+});
+
+it('throws when resolving the driver of a model that implements PaperModel without the Paper trait', function (): void {
+    $model = new class extends Model implements PaperModel
+    {
+        public static function query(): PaperQueryBuilder
+        {
+            return PaperQueryBuilder::forModel(self::class);
+        }
+
+        public static function fromRecord(
+            array $attributes,
+            string $version,
+            string $extension,
+            string $path,
+        ): static {
+            return new self;
+        }
+
+        public function setPaperAggregate(string $column, bool|int $value): void {}
+
+        public function guardPaperSource(): void {}
+
+        public function paperRelations(): array
+        {
+            return [];
+        }
+
+        public function incrementEach(array $columns, array $extra = []): false|int
+        {
+            return false;
+        }
+
+        public function decrementEach(array $columns, array $extra = []): false|int
+        {
+            return false;
+        }
+
+        public function getContentPath(): string
+        {
+            return 'content';
+        }
+
+        public function getFilePath(): string
+        {
+            return '';
+        }
+    };
+
+    expect(fn (): DriverContract => PaperQueryBuilder::driverFor($model::class))
+        ->toThrow(InvalidModelException::class, 'or use the '.Paper::class.' trait');
+});
+
 it('rejects constructing a model that uses the Paper trait without the PaperModel interface', function (): void {
     expect(fn (): ContractlessPost => new ContractlessPost)
         ->toThrow(InvalidModelException::class, ContractlessPost::class.' is not a Paper model');
