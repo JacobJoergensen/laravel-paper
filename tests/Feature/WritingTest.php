@@ -380,6 +380,24 @@ it('renames a record when only the case of its slug changes', function (): void 
         ->and(Post::find('__save_test__CASE')->title)->toBe('Case');
 });
 
+it('lists a record once after a case-only rename while the watcher is off', function (): void {
+    config(['paper.watch' => false]);
+    app()->forgetInstance(PaperManifest::class);
+
+    $dir = base_path('tests/content/posts');
+    file_put_contents($dir.'/__save_test__case.md', "---\ntitle: Case\n---\n");
+
+    Post::resetPaperState();
+
+    $post = Post::find('__save_test__case');
+    $post->slug = '__save_test__CASE';
+    $post->save();
+
+    $slugs = Post::all()->pluck('slug')->all();
+
+    expect(preg_grep('/^__save_test__/', $slugs))->toEqualCanonicalizing(['__save_test__CASE']);
+});
+
 it('renames a record when its slug only changes the case of a non-ASCII letter', function (): void {
     $dir = base_path('tests/content/posts');
     file_put_contents($dir.'/__save_test__Æble.md', "---\ntitle: Apple\n---\n");

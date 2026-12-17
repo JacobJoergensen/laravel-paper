@@ -3,6 +3,7 @@
 ## Unreleased
 * Fixed `whereIn`, `whereLike` and `whereBetween` called on the model not accepting `$not`
 * Fixed relations on a loaded model reading another content path after `getContentPath` changed
+* Fixed concurrent `save` and `delete` calls leaving an outdated record in the manifest
 
 ## Version 2.0.0-alpha.2 (2026-12-08)
 * Added `hasOnePaper` for one-to-one relations, picking the lowest slug or a column with `latestOfMany`, `oldestOfMany` and `ofMany`

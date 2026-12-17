@@ -1405,7 +1405,8 @@ trait Paper
 
         $content = $driver->serialize($attributes);
         $parsed = $driver->parse($content);
-        $written = $manifest->storable($driver, $filepath, $parsed);
+
+        $manifest->storable($driver, $filepath, $parsed);
 
         $adapter->ensureDirectoryExists(dirname($filepath));
 
@@ -1447,11 +1448,7 @@ trait Paper
         $this->paperVersion = $result->version;
         $this->paperPath = $source->path;
 
-        $manifest->put($source, $slug, $filepath, $written, $result->version);
-
-        if ($isRenaming) {
-            $manifest->forget($source, $original);
-        }
+        $manifest->put($source, $slug, $filepath, $isRenaming ? $original : null);
 
         if ($mtimeColumn !== null) {
             $this->attributes[$mtimeColumn] = $adapter->lastModified($filepath);

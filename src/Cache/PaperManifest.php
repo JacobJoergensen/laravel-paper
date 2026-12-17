@@ -420,26 +420,24 @@ final class PaperManifest
         return array_map(strval(...), array_keys($entries));
     }
 
-    /**
-     * @param  array<string, mixed>  $data
-     */
-    public function put(ContentSource $source, string $slug, string $path, array $data, string $version): void
+    public function put(ContentSource $source, string $slug, string $path, ?string $replaced = null): void
     {
-        $info = [
-            'path' => $path,
-            'mtime' => $source->adapter->lastModified($path) ?? 0,
-            'ext' => pathinfo($path, PATHINFO_EXTENSION),
-        ];
-
         $key = $this->key($source);
-        $parsedAt = now()->getTimestamp();
 
-        $this->mutate($key, function (array $entries) use ($source, $slug, $info, $data, $version, $parsedAt): array {
-            $entries[$slug] = $this->entry($source->driver, $slug, $info, $data, $version, $parsedAt);
+        $this->mutate($key, function (array $entries) use ($source, $slug, $path, $replaced): array {
+            $entries = $this->resync($source, $entries, $slug, $path);
 
-            ksort($entries, SORT_STRING);
+            if ($replaced === null) {
+                return $entries;
+            }
 
-            return $entries;
+            if (mb_strtolower($replaced) === mb_strtolower($slug)) {
+                unset($entries[$replaced]);
+
+                return $entries;
+            }
+
+            return $this->resyncStored($source, $entries, $replaced);
         });
     }
 
@@ -495,11 +493,48 @@ final class PaperManifest
     {
         $key = $this->key($source);
 
-        $this->mutate($key, function (array $entries) use ($slug): array {
-            unset($entries[$slug]);
+        $this->mutate($key, fn (array $entries): array => $this->resyncStored($source, $entries, $slug));
+    }
 
+    /**
+     * @param  array<string, ManifestEntry>  $entries
+     * @return array<string, ManifestEntry>
+     */
+    private function resyncStored(ContentSource $source, array $entries, string $slug): array
+    {
+        $entry = $entries[$slug] ?? null;
+
+        if ($entry === null) {
             return $entries;
-        });
+        }
+
+        return $this->resync($source, $entries, $slug, $source->path.'/'.$slug.'.'.$entry['ext']);
+    }
+
+    /**
+     * @param  array<string, ManifestEntry>  $entries
+     * @return array<string, ManifestEntry>
+     */
+    private function resync(ContentSource $source, array $entries, string $slug, string $path): array
+    {
+        $mtime = $source->adapter->lastModified($path);
+
+        unset($entries[$slug]);
+
+        if ($mtime === null) {
+            return $entries;
+        }
+
+        $info = ['path' => $path, 'mtime' => $mtime, 'ext' => pathinfo($path, PATHINFO_EXTENSION)];
+        $entry = $this->entryFor($source, $slug, null, $info, now()->getTimestamp());
+
+        if ($entry !== null) {
+            $entries[$slug] = $entry;
+        }
+
+        ksort($entries, SORT_STRING);
+
+        return $entries;
     }
 
     public function flush(ContentSource $source): void
@@ -514,22 +549,26 @@ final class PaperManifest
     {
         $this->listings = [];
 
-        $merged = $this->locked($key, function () use ($key, $change): array {
-            $revision = $this->revision($key);
-            $cached = $this->shared($key);
+        try {
+            $merged = $this->locked($key, function () use ($key, $change): array {
+                $revision = $this->revision($key);
+                $cached = $this->shared($key);
 
-            if ($cached === null) {
-                $this->drop($key);
+                if ($cached === null) {
+                    $this->drop($key);
 
-                return [];
-            }
+                    return [];
+                }
 
-            $entries = $change($cached);
+                $entries = $change($cached);
 
-            $this->store($key, $entries, $revision);
+                $this->store($key, $entries, $revision);
 
-            return $entries;
-        });
+                return $entries;
+            });
+        } catch (FileParseException) {
+            $merged = null;
+        }
 
         if ($merged === null) {
             $this->invalidate($key);

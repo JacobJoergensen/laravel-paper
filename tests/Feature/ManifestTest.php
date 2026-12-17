@@ -428,8 +428,11 @@ it('keeps a record another process added while it writes its own', function (): 
     $first->records($source);
     $second->records($source);
 
-    $first->put($source, 'post-2', 'blog/post-2.md', ['title' => 'Two'], 'v2');
-    $second->put($source, 'post-3', 'blog/post-3.md', ['title' => 'Three'], 'v3');
+    $adapter->seed('blog/post-2.md', "---\ntitle: Two\n---\n", 2_000);
+    $adapter->seed('blog/post-3.md', "---\ntitle: Three\n---\n", 3_000);
+
+    $first->put($source, 'post-2', 'blog/post-2.md');
+    $second->put($source, 'post-3', 'blog/post-3.md');
 
     $reader = new PaperManifest($cache, 60, 10, false);
 
@@ -469,7 +472,7 @@ it('keeps an entry another process stored while the rebuild was parsing', functi
     $adapter->hideFromListing('blog/post-2.md');
 
     $saving = new PaperManifest($cache, 60, 10, false);
-    $saving->put($source, 'post-2', 'blog/post-2.md', ['title' => 'Two'], 'v2');
+    $saving->put($source, 'post-2', 'blog/post-2.md');
 
     $adapter->seed('blog/post-1.md', "---\ntitle: Edited\n---\n", 1_500);
     $rebuilding->reconcile($source);
@@ -492,7 +495,7 @@ it('keeps a record another process saved while it caches a single file', functio
     $adapter->seed('blog/post-3.md', "---\ntitle: Three\n---\n", 3_000);
 
     $saving = new PaperManifest($cache, 60, 10, true);
-    $saving->put($source, 'post-3', 'blog/post-3.md', ['title' => 'Three'], 'v3');
+    $saving->put($source, 'post-3', 'blog/post-3.md');
 
     $adapter->seed('blog/post-1.md', "---\ntitle: Edited\n---\n", 1_500);
     $reading->record($source, 'post-1');
@@ -516,7 +519,7 @@ it('drops the manifest rather than merge a save into it without the lock', funct
     $adapter->seed('blog/post-2.md', "---\ntitle: Two\n---\n", 2_000);
     $store->contended = true;
 
-    $saving->put($source, 'post-2', 'blog/post-2.md', ['title' => 'Two'], 'v2');
+    $saving->put($source, 'post-2', 'blog/post-2.md');
 
     $store->contended = false;
     $adapter->reset();
@@ -563,13 +566,75 @@ it('keeps a record another process deleted while it writes its own', function ()
     $first->records($source);
     $second->records($source);
 
+    $adapter->remove('blog/post-1.md');
+    $adapter->seed('blog/post-3.md', "---\ntitle: Three\n---\n", 3_000);
+
     $first->forget($source, 'post-1');
-    $second->put($source, 'post-3', 'blog/post-3.md', ['title' => 'Three'], 'v3');
+    $second->put($source, 'post-3', 'blog/post-3.md');
 
     $reader = new PaperManifest($cache, 60, 10, false);
 
     expect(array_keys($reader->records($source)))
         ->toBe(['post-2', 'post-3']);
+});
+
+it('keeps the newest save when an older save updates the manifest last', function (): void {
+    $cache = new Repository(new ArrayStore);
+    $adapter = new CountingAdapter;
+    $source = new ContentSource($adapter, new MarkdownDriver, 'blog', false);
+    $adapter->seed('blog/post-1.md', "---\ntitle: One\n---\n", 1_000);
+
+    $older = new PaperManifest($cache, 60, 10, true);
+    $newer = new PaperManifest($cache, 60, 10, true);
+
+    $older->records($source);
+
+    $adapter->seed('blog/post-1.md', "---\ntitle: Newer\n---\n", 3_000);
+
+    $newer->put($source, 'post-1', 'blog/post-1.md');
+    $older->put($source, 'post-1', 'blog/post-1.md');
+
+    $reader = new PaperManifest($cache, 60, 10, true);
+
+    expect($reader->record($source, 'post-1')['data']['title'] ?? null)->toBe('Newer');
+});
+
+it('reports a file another process broke during a save instead of the old record', function (): void {
+    $cache = new Repository(new ArrayStore);
+    $adapter = new CountingAdapter;
+    $source = new ContentSource($adapter, new MarkdownDriver, 'blog', false);
+    $adapter->seed('blog/post-1.md', "---\ntitle: One\n---\n", 1_000);
+
+    $saving = new PaperManifest($cache, 60, 10, false);
+    $saving->records($source);
+
+    $adapter->seed('blog/post-1.md', "---\ntitle: [broken\n---\n", 2_000);
+    $saving->put($source, 'post-1', 'blog/post-1.md');
+
+    $reader = new PaperManifest($cache, 60, 10, false);
+
+    expect(fn (): array => $reader->records($source))->toThrow(FileParseException::class);
+});
+
+it('keeps a record recreated before an older delete updates the manifest', function (): void {
+    $cache = new Repository(new ArrayStore);
+    $adapter = new CountingAdapter;
+    $source = new ContentSource($adapter, new MarkdownDriver, 'blog', false);
+    $adapter->seed('blog/post-1.md', "---\ntitle: One\n---\n", 1_000);
+
+    $deleting = new PaperManifest($cache, 60, 10, false);
+    $creating = new PaperManifest($cache, 60, 10, false);
+
+    $deleting->records($source);
+
+    $adapter->seed('blog/post-1.md', "---\ntitle: Recreated\n---\n", 2_000);
+
+    $creating->put($source, 'post-1', 'blog/post-1.md');
+    $deleting->forget($source, 'post-1');
+
+    $reader = new PaperManifest($cache, 60, 10, false);
+
+    expect($reader->record($source, 'post-1')['data']['title'] ?? null)->toBe('Recreated');
 });
 
 it('does not publish a rebuild over a save that could not wait for it', function (): void {
@@ -587,7 +652,7 @@ it('does not publish a rebuild over a save that could not wait for it', function
 
     $adapter->duringNextRead(function () use ($adapter, $saving, $source): void {
         $adapter->seed('blog/post-2.md', "---\ntitle: Two\n---\n", 2_000);
-        $saving->put($source, 'post-2', 'blog/post-2.md', ['title' => 'Two'], 'v2');
+        $saving->put($source, 'post-2', 'blog/post-2.md');
     });
 
     $rebuilding->reconcile($source);
@@ -613,7 +678,7 @@ it('takes back a manifest invalidated between the revision check and the write',
 
     $store->duringNextWrite(function () use ($adapter, $saving, $source): void {
         $adapter->seed('blog/post-2.md', "---\ntitle: Two\n---\n", 2_000);
-        $saving->put($source, 'post-2', 'blog/post-2.md', ['title' => 'Two'], 'v2');
+        $saving->put($source, 'post-2', 'blog/post-2.md');
     });
 
     $rebuilding->reconcile($source);

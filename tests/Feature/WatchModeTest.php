@@ -62,7 +62,7 @@ it('sees a record another model saved into the same directory later in the reque
     $manifest->records($nested);
 
     $adapter->seed('docs/new.md', "---\ntitle: New\n---\n", 2_000);
-    $manifest->put($flat, 'new', 'docs/new.md', ['title' => 'New'], 'v1');
+    $manifest->put($flat, 'new', 'docs/new.md');
 
     expect(array_keys($manifest->records($nested)))->toBe(['index', 'new']);
 });
