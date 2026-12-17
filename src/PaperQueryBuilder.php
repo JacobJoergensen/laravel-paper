@@ -1738,13 +1738,23 @@ final class PaperQueryBuilder
             return $this->limitValue !== 0 && count($this->scanSlugs()) > $this->offsetValue;
         }
 
-        if ($this->pushDown()) {
-            $matches = $this->records()->filter(fn (array $record): bool => $this->recordMatches($record));
-
-            return $this->applyLimits($matches)->isNotEmpty();
+        if (! $this->pushDown()) {
+            return $this->yieldUnordered()->valid();
         }
 
-        return $this->yieldUnordered()->valid();
+        if ($this->limitValue === 0) {
+            return false;
+        }
+
+        $matched = 0;
+
+        foreach ($this->records() as $record) {
+            if ($this->recordMatches($record) && ++$matched > $this->offsetValue) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public function doesntExist(): bool
