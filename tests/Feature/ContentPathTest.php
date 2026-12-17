@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use JacobJoergensen\LaravelPaper\Attributes\ContentPath;
 use JacobJoergensen\LaravelPaper\Exceptions\StaleRecordException;
+use JacobJoergensen\LaravelPaper\PaperCollection;
 use JacobJoergensen\LaravelPaper\PaperModel;
 use JacobJoergensen\LaravelPaper\Testing\PaperFake;
 use JacobJoergensen\LaravelPaper\Tests\Fixtures\ExtendedPost;
@@ -83,6 +84,32 @@ it('rejects refreshing a collection after the content path changed', function ()
 
     expect(fn (): mixed => $posts->fresh())->toThrow(StaleRecordException::class);
 });
+
+it('rejects resolving a relation after the content path changed', function (Closure $resolve): void {
+    $post = TenantPost::find('hello');
+
+    TenantPost::$tenant = 'b';
+
+    expect(fn (): mixed => $resolve($post))->toThrow(StaleRecordException::class);
+})->with([
+    'lazy loading' => [fn (TenantPost $post): mixed => $post->children],
+    'whereBelongsTo' => [fn (TenantPost $post): mixed => TenantPost::whereBelongsTo($post, 'parent')],
+]);
+
+it('rejects loading relations on a collection that mixes content paths', function (Closure $load): void {
+    $stale = TenantPost::find('hello');
+
+    TenantPost::$tenant = 'b';
+
+    $current = TenantPost::find('hello');
+    $posts = $current->newCollection([$current, $stale]);
+
+    expect(fn (): mixed => $load($posts))->toThrow(StaleRecordException::class);
+})->with([
+    'load' => [fn (PaperCollection $posts): mixed => $posts->load('children')],
+    'loadCount' => [fn (PaperCollection $posts): mixed => $posts->loadCount('children')],
+    'loadExists' => [fn (PaperCollection $posts): mixed => $posts->loadExists('children')],
+]);
 
 it('uses an absolute content path as is', function (): void {
     $post = TenantPost::find('hello');

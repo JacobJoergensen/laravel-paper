@@ -32,6 +32,10 @@ class PaperCollection extends Collection
 
         $names = is_string($relations) ? [$relations, ...$more] : $relations;
 
+        foreach ($this as $model) {
+            $model->guardPaperSource();
+        }
+
         PaperQueryBuilder::forModel($first::class)->with($names)->eagerLoadRelations($this->all());
 
         return $this;
@@ -104,6 +108,10 @@ class PaperCollection extends Collection
             return $this;
         }
 
+        foreach ($this as $model) {
+            $model->guardPaperSource();
+        }
+
         PaperQueryBuilder::forModel($first::class)->withCount($relations, ...$more)->aggregateRelations($this->all());
 
         return $this;
@@ -118,6 +126,10 @@ class PaperCollection extends Collection
 
         if ($first === null) {
             return $this;
+        }
+
+        foreach ($this as $model) {
+            $model->guardPaperSource();
         }
 
         PaperQueryBuilder::forModel($first::class)->withExists($relations)->aggregateRelations($this->all());

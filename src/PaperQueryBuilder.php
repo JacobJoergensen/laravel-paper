@@ -1034,6 +1034,13 @@ final class PaperQueryBuilder
     private static function relatedKeys(Collection|Model $related, string $method): array
     {
         $models = $related instanceof Model ? [$related] : $related->all();
+
+        foreach ($models as $model) {
+            if ($model instanceof PaperModel) {
+                $model->guardPaperSource();
+            }
+        }
+
         $keys = array_map(fn (Model $model): mixed => $model->getKey(), $models);
         $slugs = array_filter($keys, fn (mixed $key): bool => is_string($key) || is_int($key));
 

@@ -22,7 +22,11 @@ abstract readonly class PaperRelation
         public Model $parent,
         public string $relatedClass,
         public string $foreignKey,
-    ) {}
+    ) {
+        if ($parent instanceof PaperModel) {
+            $parent->guardPaperSource();
+        }
+    }
 
     /**
      * @return PaperQueryBuilder<TRelated>
