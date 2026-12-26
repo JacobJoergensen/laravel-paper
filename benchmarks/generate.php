@@ -5,10 +5,12 @@ declare(strict_types=1);
 $count = (int) ($argv[1] ?? 0);
 $seed = (int) ($argv[2] ?? 1);
 $bodyKb = (int) ($argv[3] ?? 0);
+$frontmatterKb = (int) ($argv[4] ?? 0);
 
-$dir = __DIR__.'/.fixtures/posts';
-$manifest = $dir.'/.manifest';
-$signature = $count.' '.$seed.' '.$bodyKb.' '.hash_file('xxh3', __FILE__);
+$fixtures = __DIR__.'/.fixtures';
+$dir = $fixtures.'/posts';
+$manifest = $fixtures.'/.manifest';
+$signature = $count.' '.$seed.' '.$bodyKb.' '.$frontmatterKb.' '.hash_file('xxh3', __FILE__);
 
 $current = is_file($manifest) ? trim((string) file_get_contents($manifest)) : '';
 $onDisk = count(glob($dir.'/post-*.md') ?: []);
@@ -17,12 +19,14 @@ if ($current === $signature && $onDisk === $count) {
     return;
 }
 
-if (is_dir($dir)) {
-    foreach (glob($dir.'/*') ?: [] as $stale) {
-        @unlink($stale);
+foreach (['posts', 'authors', 'topics'] as $folder) {
+    if (is_dir($fixtures.'/'.$folder)) {
+        foreach (glob($fixtures.'/'.$folder.'/*') ?: [] as $stale) {
+            @unlink($stale);
+        }
+    } else {
+        mkdir($fixtures.'/'.$folder, 0777, true);
     }
-} else {
-    mkdir($dir, 0777, true);
 }
 
 mt_srand($seed);
@@ -33,9 +37,11 @@ $tags = [
     'laravel', 'php', 'markdown', 'content', 'flat-file',
     'eloquent', 'testing', 'design', 'performance', 'release',
 ];
-$authors = ['jane-doe', 'john-smith', 'alex-lee', 'sam-ray'];
 $ratings = ['low', 'medium', 'high'];
 $modifiedAt = time() - 60;
+
+$authors = writeRecords($fixtures.'/authors', 'author', max(4, intdiv($count, 50)), $modifiedAt, $words);
+$topics = writeRecords($fixtures.'/topics', 'topic', max(10, intdiv($count, 20)), $modifiedAt, $words);
 
 for ($i = 1; $i <= $count; $i++) {
     $lines = ['---'];
@@ -43,9 +49,10 @@ for ($i = 1; $i <= $count; $i++) {
     $lines[] = 'published: '.(mt_rand(0, 9) < 7 ? 'true' : 'false');
     $lines[] = 'date: '.sprintf('2024-%02d-%02d', mt_rand(1, 12), mt_rand(1, 28));
     $lines[] = 'order: '.$i;
-    $lines[] = 'tags: ['.pickTags($tags).']';
+    $lines[] = 'tags: ['.pick($tags).']';
+    $lines[] = 'topic_slugs: ['.pick($topics).']';
 
-    if (mt_rand(0, 9) < 3) {
+    if (mt_rand(0, 9) < 7) {
         $lines[] = 'author_slug: '.$authors[array_rand($authors)];
     }
 
@@ -58,9 +65,14 @@ for ($i = 1; $i <= $count; $i++) {
     }
 
     $lines[] = 'featured: '.(mt_rand(0, 4) === 0 ? 'true' : 'false');
+
+    if ($frontmatterKb > 0) {
+        $lines[] = 'summary: "'.text($words, $frontmatterKb * 1024).'"';
+    }
+
     $lines[] = '---';
     $lines[] = '';
-    $lines[] = body($words, $bodyKb);
+    $lines[] = text($words, $bodyKb > 0 ? $bodyKb * 1024 : mt_rand(300, 2500));
 
     $path = $dir.'/'.sprintf('post-%05d', $i).'.md';
 
@@ -72,9 +84,33 @@ for ($i = 1; $i <= $count; $i++) {
 file_put_contents($manifest, $signature);
 
 /**
- * @param  non-empty-list<string>  $pool
+ * @param  non-empty-list<string>  $words
+ * @return list<string>
  */
-function pickTags(array $pool): string
+function writeRecords(string $dir, string $prefix, int $count, int $modifiedAt, array $words): array
+{
+    $slugs = [];
+
+    for ($i = 1; $i <= $count; $i++) {
+        $slug = sprintf('%s-%04d', $prefix, $i);
+        $title = ucfirst($words[array_rand($words)]).' '.$i;
+        $featured = mt_rand(0, 4) === 0 ? 'true' : 'false';
+        $path = $dir.'/'.$slug.'.md';
+
+        file_put_contents($path, "---\ntitle: $title\nfeatured: $featured\n---\n");
+
+        touch($path, $modifiedAt);
+
+        $slugs[] = $slug;
+    }
+
+    return $slugs;
+}
+
+/**
+ * @param  list<string>  $pool
+ */
+function pick(array $pool): string
 {
     $picked = [];
 
@@ -88,24 +124,13 @@ function pickTags(array $pool): string
 /**
  * @param  non-empty-list<string>  $words
  */
-function body(array $words, int $bodyKb): string
+function text(array $words, int $bytes): string
 {
-    if ($bodyKb > 0) {
-        $target = $bodyKb * 1024;
-        $out = '';
+    $out = '';
 
-        while (strlen($out) < $target) {
-            $out .= $words[array_rand($words)].' ';
-        }
-
-        return rtrim($out);
+    while (strlen($out) < $bytes) {
+        $out .= $words[array_rand($words)].' ';
     }
 
-    $out = [];
-
-    for ($n = mt_rand(50, 400); $n > 0; $n--) {
-        $out[] = $words[array_rand($words)];
-    }
-
-    return implode(' ', $out);
+    return rtrim($out);
 }

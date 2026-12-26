@@ -15,6 +15,10 @@ const SHAPES = [
     'pluck' => 'pluck($column)',
     'paginate' => 'paginate(15)',
     'page' => 'page of 3 queries',
+    'inverse-eager' => 'with() on a hasManyPaperByList',
+    'nested-where-has' => 'nested whereHas()',
+    'validate-relations' => 'validateFiles(relations: true)',
+    'bulk-update' => 'where()->update()',
 ];
 
 if (! is_dir(__DIR__.'/.opcache')) {
@@ -42,6 +46,10 @@ foreach ($counts as $count) {
     $rows[] = measure('paginate', $count, 'hot');
     $rows[] = measure('paginate', $count, 'warm');
     $rows[] = measure('page', $count, 'hot');
+    $rows[] = measure('inverse-eager', $count, 'hot');
+    $rows[] = measure('nested-where-has', $count, 'hot');
+    $rows[] = measure('validate-relations', $count, 'hot');
+    $rows[] = measure('bulk-update', $count, 'hot');
 }
 
 generate(10000, $seed);
@@ -51,26 +59,72 @@ $rows[] = measure('find', 10000, 'hot');
 $rows[] = measure('where', 10000, 'cold');
 $rows[] = measure('where', 10000, 'hot');
 
-$cold = [];
-$hot = [];
+generate(1000, $seed);
 
-foreach ([1, 50] as $bodyKb) {
-    generate(1000, $seed, $bodyKb);
+$io = [];
 
-    progress("validation / {$bodyKb}KB / cold");
-    $cold[$bodyKb.'KB'] = coldStats('where');
-
-    progress("validation / {$bodyKb}KB / hot");
-    $hot[$bodyKb.'KB'] = hotStats('where');
+foreach (SHAPES as $shape => $label) {
+    progress("I/O / $label / 1000 / hot");
+    $io[$label] = ioCounts($shape, true);
 }
 
-writeResults($rows, validationSection($cold, $hot, 1000), $seed, $counts);
+$fixtures = ['1KB body' => [1, 0], '50KB body' => [50, 0], '10KB frontmatter' => [0, 10]];
+
+$cold = [];
+$hot = [];
+$manifests = [];
+
+foreach ($fixtures as $fixture => [$bodyKb, $frontmatterKb]) {
+    generate(1000, $seed, $bodyKb, $frontmatterKb);
+
+    progress("validation / $fixture / cold");
+    $cold[$fixture] = coldStats('where');
+
+    progress("validation / $fixture / hot");
+    $hot[$fixture] = hotStats('where');
+
+    $manifests[$fixture] = ioCounts('where', false)['cacheBytes'];
+}
+
+$sections = ioSection($io, 1000).validationSection($cold, $hot, $manifests, 1000);
+
+writeResults($rows, $sections, $seed, $counts);
 
 progress('done — benchmarks/RESULTS.md');
 
-function generate(int $count, int $seed, int $bodyKb = 0): void
+function generate(int $count, int $seed, int $bodyKb = 0, int $frontmatterKb = 0): void
 {
-    run(escapeshellarg(__DIR__.'/generate.php').' '.$count.' '.$seed.' '.$bodyKb);
+    run(escapeshellarg(__DIR__.'/generate.php').' '.$count.' '.$seed.' '.$bodyKb.' '.$frontmatterKb);
+}
+
+/**
+ * @return array{reads: int, stats: int, listings: int, writes: int, cacheWrites: int, cacheBytes: int}
+ */
+function ioCounts(string $shape, bool $hot): array
+{
+    flushStore();
+
+    if ($hot) {
+        sample('where', 'hot');
+        sample($shape, 'hot');
+    }
+
+    $output = run(escapeshellarg(__DIR__.'/child.php').' counts '.$shape);
+    $line = trim((string) end($output));
+
+    if (preg_match('/^(\d+) (\d+) (\d+) (\d+) (\d+) (\d+)$/', $line, $matches) !== 1) {
+        fwrite(STDERR, "unexpected I/O output for $shape: ".implode(PHP_EOL, $output).PHP_EOL);
+        exit(1);
+    }
+
+    return [
+        'reads' => (int) $matches[1],
+        'stats' => (int) $matches[2],
+        'listings' => (int) $matches[3],
+        'writes' => (int) $matches[4],
+        'cacheWrites' => (int) $matches[5],
+        'cacheBytes' => (int) $matches[6],
+    ];
 }
 
 /**
@@ -122,18 +176,26 @@ function warmStats(string $shape): array
 function hotStats(string $shape): array
 {
     flushStore();
-
-    for ($i = 0; $i < PRIMING_RUNS; $i++) {
-        sample($shape, 'hot');
-    }
+    prime($shape);
 
     $samples = [];
 
     for ($i = 0; $i < PROCESS_SAMPLES; $i++) {
+        if ($shape === 'bulk-update') {
+            prime('count');
+        }
+
         $samples[] = sample($shape, 'hot')[0];
     }
 
     return stats($samples);
+}
+
+function prime(string $shape): void
+{
+    for ($i = 0; $i < PRIMING_RUNS; $i++) {
+        sample($shape, 'hot');
+    }
 }
 
 function flushStore(): void
@@ -240,7 +302,7 @@ function percentile(array $sorted, float $quantile): float
  * @param  list<array{0: string, 1: int, 2: string, 3: array{median: float, min: float, p90: float, peak: float}}>  $rows
  * @param  list<int>  $counts
  */
-function writeResults(array $rows, string $validation, int $seed, array $counts): void
+function writeResults(array $rows, string $sections, int $seed, array $counts): void
 {
     $body = "# Benchmark results\n\n";
     $body .= machineBlock($seed, $counts);
@@ -264,37 +326,66 @@ function writeResults(array $rows, string $validation, int $seed, array $counts)
         );
     }
 
-    file_put_contents(__DIR__.'/RESULTS.md', $body.$validation);
+    file_put_contents(__DIR__.'/RESULTS.md', $body.$sections);
+}
+
+/**
+ * @param  array<string, array{reads: int, stats: int, listings: int, writes: int, cacheWrites: int, cacheBytes: int}>  $io
+ */
+function ioSection(array $io, int $files): string
+{
+    $body = "\n## I/O per run\n\n";
+    $body .= sprintf("One hot run over %s files, counted at the storage adapter and the cache store:\n\n", number_format($files));
+    $body .= "| shape | file reads | stats | listings | file writes | cache writes | KB to cache |\n";
+    $body .= "|-------|-----------:|------:|---------:|------------:|-------------:|------------:|\n";
+
+    foreach ($io as $shape => $counts) {
+        $body .= sprintf(
+            "| %s | %s | %s | %s | %s | %s | %s |\n",
+            $shape,
+            number_format($counts['reads']),
+            number_format($counts['stats']),
+            number_format($counts['listings']),
+            number_format($counts['writes']),
+            number_format($counts['cacheWrites']),
+            number_format($counts['cacheBytes'] / 1024, 1),
+        );
+    }
+
+    return $body;
 }
 
 /**
  * @param  array<string, array{median: float, min: float, p90: float, peak: float}>  $cold
  * @param  array<string, array{median: float, min: float, p90: float, peak: float}>  $hot
+ * @param  array<string, int>  $manifests
  */
-function validationSection(array $cold, array $hot, int $files): string
+function validationSection(array $cold, array $hot, array $manifests, int $files): string
 {
-    $body = "\n## File-size validation\n\n";
-    $body .= sprintf("`where()->get()` over %s files, 1KB vs 50KB bodies:\n\n", number_format($files));
-    $body .= "| cache | 1KB | 50KB | ratio |\n";
-    $body .= "|-------|----:|-----:|------:|\n";
+    $fixtures = array_keys($manifests);
+    $baseline = $fixtures[0];
 
-    $ratios = [];
+    $body = "\n## File-size validation\n\n";
+    $body .= sprintf("`where()->get()` over %s files, and the manifest a cold run stores:\n\n", number_format($files));
+    $body .= '| | '.implode(' | ', $fixtures)." |\n";
+    $body .= '|-|'.str_repeat('--:|', count($fixtures))."\n";
 
     foreach (['cold' => $cold, 'hot' => $hot] as $cache => $stats) {
-        $ratios[$cache] = $stats['50KB']['median'] / $stats['1KB']['median'];
-
-        $body .= sprintf(
-            "| %s | %s | %s | %.2f× |\n",
-            $cache,
-            ms($stats['1KB']['median']),
-            ms($stats['50KB']['median']),
-            $ratios[$cache],
-        );
+        $cells = array_map(static fn (string $fixture): string => ms($stats[$fixture]['median']), $fixtures);
+        $body .= "| $cache | ".implode(' | ', $cells)." |\n";
     }
 
-    return $body.($ratios['hot'] >= 1.5
-        ? "\nFile size is decision-relevant on the hot path.\n"
-        : "\nFile size is not decision-relevant on the hot path.\n");
+    $sizes = array_map(static fn (int $bytes): string => number_format($bytes / 1024).' KB', $manifests);
+    $body .= '| manifest | '.implode(' | ', $sizes)." |\n\n";
+
+    foreach (array_slice($fixtures, 1) as $fixture) {
+        $ratio = $hot[$fixture]['median'] / $hot[$baseline]['median'];
+        $relevant = $ratio >= 1.5 ? 'is' : 'is not';
+
+        $body .= sprintf("%s %s decision-relevant on the hot path (%.2f×).\n", ucfirst($fixture), $relevant, $ratio);
+    }
+
+    return $body;
 }
 
 /**

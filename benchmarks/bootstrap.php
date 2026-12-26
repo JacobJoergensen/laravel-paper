@@ -9,6 +9,9 @@ use Orchestra\Testbench\Foundation\Application as Testbench;
 
 require __DIR__.'/../vendor/autoload.php';
 require __DIR__.'/BenchmarkPost.php';
+require __DIR__.'/BenchmarkAuthor.php';
+require __DIR__.'/BenchmarkTopic.php';
+require __DIR__.'/CountingAdapter.php';
 
 $bootstrapCache = dirname(__DIR__).'/bootstrap/cache';
 
