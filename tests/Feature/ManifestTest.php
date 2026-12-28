@@ -459,6 +459,20 @@ it('reparses an entry the listing missed when its file changed', function (): vo
         ->and($records['post-2']['mtime'])->toBe(2_500);
 });
 
+it('fails loudly when a file the listing missed cannot be checked instead of dropping its record', function (): void {
+    $adapter = new CountingAdapter;
+    $source = new ContentSource($adapter, new MarkdownDriver, 'blog', false);
+    $adapter->seed('blog/post-1.md', "---\ntitle: One\n---\n", 1_000);
+
+    $manifest = new PaperManifest(new Repository(new ArrayStore), 60, 10, false);
+    $manifest->records($source);
+
+    $adapter->hideFromListing('blog/post-1.md');
+    $adapter->failLastModified = true;
+
+    expect(fn () => $manifest->reconcile($source))->toThrow(FileParseException::class, 'blog/post-1.md');
+});
+
 it('keeps an entry another process stored while the rebuild was parsing', function (): void {
     $cache = new Repository(new ArrayStore);
     $adapter = new CountingAdapter;

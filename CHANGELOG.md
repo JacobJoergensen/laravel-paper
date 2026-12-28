@@ -6,6 +6,8 @@
 * Added `paper.model_paths` to let the `paper:*` commands and `optimize` find models outside `app/Models`
 * Added `#[Rules]` to have `paper:validate` check each file against Laravel validation rules
 * Added `withSum` and `withMax` to total a related column or find its highest value without loading the relation
+* Added `findOrFail` on queries
+* Improved `where`, `whereIn`, `whereBetween` and their variants to accept enums and dates
 * Optimized eager loading a `hasManyPaperByList` relation and `whereAttachedTo` for many slugs
 * Optimized `whereIn` and `whereNotIn` with many string values
 * Optimized `update`, `delete`, `increment`, `decrement` and `destroy` on many records to write the manifest once
@@ -23,6 +25,15 @@
 * Fixed `all` and `find` ignoring a column list. They now throw `UnsupportedDatabaseQueryException`
 * Fixed a class implementing `PaperModel` without the `Paper` trait passing as a Paper model
 * Fixed `saveOrFail`, `updateOrFail`, `deleteOrFail` and `refreshForUpdate` going through a database connection. They now throw `UnsupportedDatabaseQueryException`
+* Fixed `where`, `whereIn` and `whereBetween` returning the wrong records on a column cast to a backed enum or a date
+* Fixed `whereLike`, `whereRegexp` and their negated variants skipping numbers
+* Fixed `orderBy` sorting uppercase before lowercase and mixing up text with numbers in it. `chapter-2` now comes before `chapter-10`
+* Fixed `min`, `max` and `ofMany` comparing text by its bytes. They now follow the same order as `orderBy`
+* Fixed queued jobs failing when they hold a Paper model or collection
+* Fixed `create` throwing when a `creating` listener sets the slug
+* Fixed a saved record disappearing from queries when the disk could not report its modification time
+* Fixed a record showing up twice on Windows and macOS after its file was renamed to another case outside the app
+* Fixed an unquoted YAML date in UTC, like `2024-01-15T10:30:00Z`, losing its timezone
 * Removed `counter` from `PaperRelation`. A custom relation implements `valueResolver` instead
 
 ## Version 2.0.0-alpha.2 (2026-12-08)

@@ -8,6 +8,7 @@ use JacobJoergensen\LaravelPaper\Cache\PaperManifest;
 use JacobJoergensen\LaravelPaper\ContentSource;
 use JacobJoergensen\LaravelPaper\Drivers\MarkdownDriver;
 use JacobJoergensen\LaravelPaper\PaperQueryBuilder;
+use JacobJoergensen\LaravelPaper\Testing\PaperFake;
 use JacobJoergensen\LaravelPaper\Tests\Fixtures\CountingAdapter;
 use JacobJoergensen\LaravelPaper\Tests\Fixtures\RawModel;
 
@@ -45,4 +46,14 @@ it('ors each like and regexp variant onto an existing filter', function (): void
 
 it('throws on an invalid regex pattern at build time', function (): void {
     expect(fn () => ($this->build)()->whereRegexp('title', 'no-delimiters'))->toThrow(InvalidArgumentException::class);
+});
+
+it('matches a number against a regexp by its digits', function (): void {
+    PaperFake::fake(RawModel::class, ['year' => ['title' => 2024], 'text' => ['title' => 'Best of 2025']]);
+
+    $matching = RawModel::whereRegexp('title', '/^20/')->pluck('slug');
+    $others = RawModel::whereNotRegexp('title', '/2025/')->pluck('slug');
+
+    expect($matching->all())->toBe(['year'])
+        ->and($others->all())->toBe(['year']);
 });

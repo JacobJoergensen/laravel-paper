@@ -185,8 +185,11 @@ final readonly class HasOnePaper extends PaperRelation
         $rows = collect($query->columnRows([...$columns, $this->foreignKey, $this->relatedKeyName()]));
 
         foreach (array_reverse($columns, true) as $index => $column) {
-            $descending = $this->pickOrder[$column] === 'desc';
-            $rows = $rows->sortBy(fn (array $row): mixed => $row[$index], SORT_REGULAR, $descending);
+            $rows = PaperQueryBuilder::sortByValue(
+                $rows,
+                fn (array $row): mixed => $row[$index],
+                $this->pickOrder[$column],
+            );
         }
 
         $winners = [];

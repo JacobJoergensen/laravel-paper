@@ -45,6 +45,14 @@ it('discovers files across every driver extension', function (): void {
         ->and($post->slug)->toBe('draft-post');
 });
 
+it('finds a record by slug among those the query matches, or throws', function (): void {
+    $published = Post::where('published', true);
+    $post = $published->findOrFail('hello-world');
+
+    expect($post->title)->toBe('Hello World')
+        ->and(fn () => $published->findOrFail('draft-post'))->toThrow(ModelNotFoundException::class, 'draft-post');
+});
+
 it('finds many posts by slug in the order given, omitting missing and duplicate ids', function (): void {
     $posts = Post::findMany(['second-post', 'does-not-exist', 'hello-world', 'second-post']);
 
@@ -140,6 +148,56 @@ it('treats the first orderBy as primary and later ones as tiebreakers', function
     $posts = Post::query()->orderBy('published')->orderBy('date')->get();
 
     expect($posts->pluck('slug')->toArray())->toBe(['draft-post', 'hello-world', 'second-post']);
+});
+
+it('orders text by its numbers and letters instead of its bytes', function (string $direction, array $expected): void {
+    PaperFake::fake(Post::class, [
+        'a' => ['title' => 'Zebra'],
+        'b' => ['title' => 'chapter 10'],
+        'c' => ['title' => 'apple'],
+        'd' => ['title' => 'Chapter 2'],
+        'e' => ['title' => 7],
+    ]);
+
+    $query = Post::orderBy('title', $direction);
+    $plucked = $query->pluck('title');
+    $loaded = $query->get()->pluck('title');
+
+    expect($plucked->all())->toBe($expected)
+        ->and($loaded->all())->toBe($expected);
+})->with([
+    'ascending' => ['asc', [7, 'apple', 'Chapter 2', 'chapter 10', 'Zebra']],
+    'descending' => ['desc', ['Zebra', 'chapter 10', 'Chapter 2', 'apple', 7]],
+]);
+
+it('orders the same titles the same way whichever files hold them', function (): void {
+    $order = function (array $titles): array {
+        $records = array_map(fn (string $title): array => ['title' => $title], $titles);
+        PaperFake::fake(Post::class, $records);
+
+        return Post::orderBy('title')->pluck('title')->all();
+    };
+
+    expect($order(['10', '9', '10a']))->toBe(['9', '10', '10a'])
+        ->and($order(['10a', '10', '9']))->toBe(['9', '10', '10a'])
+        ->and($order(['9', '10a', '10']))->toBe(['9', '10', '10a'])
+        ->and($order(['apple', 'Apple']))->toBe(['Apple', 'apple'])
+        ->and($order(['Apple', 'apple']))->toBe(['Apple', 'apple']);
+});
+
+it('orders numbers by value when some records hold text or nothing', function (): void {
+    PaperFake::fake(Post::class, [
+        'a' => ['price' => '1.5'],
+        'b' => ['price' => 'n/a'],
+        'c' => ['price' => '1.25'],
+        'd' => ['price' => ''],
+        'e' => ['price' => '-5'],
+        'f' => ['price' => '-3'],
+    ]);
+
+    $prices = Post::orderBy('price')->pluck('price');
+
+    expect($prices->all())->toBe(['', '-5', '-3', '1.25', '1.5', 'n/a']);
 });
 
 it('drops a random order with reorder', function (): void {
@@ -246,7 +304,6 @@ it('refuses to hand out a database query builder', function (): void {
     expect(fn () => $post->newQuery())->toThrow($unsupported)
         ->and(fn () => $post->newModelQuery())->toThrow($unsupported)
         ->and(fn () => $post->newQueryWithoutRelationships())->toThrow($unsupported)
-        ->and(fn () => $post->newQueryForRestoration(['hello-world']))->toThrow($unsupported)
         ->and(fn () => Post::on('mysql'))->toThrow($unsupported);
 });
 
@@ -440,6 +497,16 @@ it('matches whereLike across lines and on non-ASCII characters', function (): vo
     }
 });
 
+it('matches a number against a like pattern by its digits', function (): void {
+    PaperFake::fake(Post::class, ['year' => ['title' => 2024], 'text' => ['title' => 'Best of 2025']]);
+
+    $slugs = fn (PaperQueryBuilder $query): array => $query->pluck('slug')->all();
+
+    expect($slugs(Post::whereLike('title', '20%')))->toBe(['year'])
+        ->and($slugs(Post::where('title', 'like', '20%')))->toBe(['year'])
+        ->and($slugs(Post::whereNotLike('title', '%2025')))->toBe(['year']);
+});
+
 it('filters with the not like operator', function (): void {
     expect(Post::where('title', 'not like', '%Post%')->pluck('slug')->toArray())->toBe(['hello-world']);
 });
@@ -547,7 +614,7 @@ it('excludes records matching any column with whereNone', function (): void {
 });
 
 it('excludes a value of the wrong type from whereNot as whereNotLike does', function (): void {
-    $startsWithOne = fn (PaperQueryBuilder $query): PaperQueryBuilder => $query->whereLike('order', '1%');
+    $startsWithOne = fn (PaperQueryBuilder $query): PaperQueryBuilder => $query->whereLike('tags', '1%');
 
     expect(Post::whereNot($startsWithOne)->count())->toBe(0);
 });
@@ -597,6 +664,14 @@ it('reads whereBetween bounds by position so array keys do not matter', function
 it('excludes records missing the column from whereBetween and whereNotBetween', function (): void {
     expect(Post::whereBetween('author_slug', ['a', 'z'])->count())->toBe(1)
         ->and(Post::whereNotBetween('author_slug', ['a', 'z'])->count())->toBe(0);
+});
+
+it('leaves a record out of both between filters when a null bound makes the answer unknown', function (): void {
+    $slugs = fn (PaperQueryBuilder $query): array => $query->pluck('slug')->all();
+
+    expect($slugs(Post::whereBetween('order', [null, 3])))->toBe([])
+        ->and($slugs(Post::whereBetween('order', [1, null])))->toBe([])
+        ->and($slugs(Post::whereNotBetween('order', [null, 2])))->toBe(['draft-post']);
 });
 
 it('filters with whereNull and whereNotNull', function (): void {

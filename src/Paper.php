@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace JacobJoergensen\LaravelPaper;
 
+use BackedEnum;
 use Closure;
 use DateTimeInterface;
 use Illuminate\Contracts\Support\Arrayable;
@@ -195,8 +196,8 @@ trait Paper
      */
     public static function where(
         array|Closure|string $column,
-        null|bool|float|int|string $operator = null,
-        null|bool|float|int|string $value = null,
+        null|BackedEnum|bool|DateTimeInterface|float|int|string $operator = null,
+        null|BackedEnum|bool|DateTimeInterface|float|int|string $value = null,
     ): PaperQueryBuilder {
         [$operator, $value] = func_num_args() === 2 ? ['=', $operator] : [$operator, $value];
 
@@ -209,8 +210,8 @@ trait Paper
      */
     public static function orWhere(
         array|Closure|string $column,
-        null|bool|float|int|string $operator = null,
-        null|bool|float|int|string $value = null,
+        null|BackedEnum|bool|DateTimeInterface|float|int|string $operator = null,
+        null|BackedEnum|bool|DateTimeInterface|float|int|string $value = null,
     ): PaperQueryBuilder {
         [$operator, $value] = func_num_args() === 2 ? ['=', $operator] : [$operator, $value];
 
@@ -223,8 +224,8 @@ trait Paper
      */
     public static function whereNot(
         array|Closure|string $column,
-        null|bool|float|int|string $operator = null,
-        null|bool|float|int|string $value = null,
+        null|BackedEnum|bool|DateTimeInterface|float|int|string $operator = null,
+        null|BackedEnum|bool|DateTimeInterface|float|int|string $value = null,
     ): PaperQueryBuilder {
         [$operator, $value] = func_num_args() === 2 ? ['=', $operator] : [$operator, $value];
 
@@ -237,8 +238,8 @@ trait Paper
      */
     public static function orWhereNot(
         array|Closure|string $column,
-        null|bool|float|int|string $operator = null,
-        null|bool|float|int|string $value = null,
+        null|BackedEnum|bool|DateTimeInterface|float|int|string $operator = null,
+        null|BackedEnum|bool|DateTimeInterface|float|int|string $value = null,
     ): PaperQueryBuilder {
         [$operator, $value] = func_num_args() === 2 ? ['=', $operator] : [$operator, $value];
 
@@ -269,7 +270,7 @@ trait Paper
     }
 
     /**
-     * @param  array<int, scalar>  $values
+     * @param  array<int, BackedEnum|DateTimeInterface|scalar>  $values
      * @return PaperQueryBuilder<static>
      */
     public static function whereIn(
@@ -282,7 +283,7 @@ trait Paper
     }
 
     /**
-     * @param  array<int, scalar>  $values
+     * @param  array<int, BackedEnum|DateTimeInterface|scalar>  $values
      * @return PaperQueryBuilder<static>
      */
     public static function orWhereIn(string $column, array $values): PaperQueryBuilder
@@ -291,7 +292,7 @@ trait Paper
     }
 
     /**
-     * @param  array<int, scalar>  $values
+     * @param  array<int, BackedEnum|DateTimeInterface|scalar>  $values
      * @return PaperQueryBuilder<static>
      */
     public static function whereNotIn(string $column, array $values): PaperQueryBuilder
@@ -300,7 +301,7 @@ trait Paper
     }
 
     /**
-     * @param  array<int, scalar>  $values
+     * @param  array<int, BackedEnum|DateTimeInterface|scalar>  $values
      * @return PaperQueryBuilder<static>
      */
     public static function orWhereNotIn(string $column, array $values): PaperQueryBuilder
@@ -642,8 +643,8 @@ trait Paper
     }
 
     /**
-     * @param  ?scalar  $operator
-     * @param  ?scalar  $value
+     * @param  BackedEnum|DateTimeInterface|scalar|null  $operator
+     * @param  BackedEnum|DateTimeInterface|scalar|null  $value
      * @return PaperQueryBuilder<static>
      */
     public static function whereRelation(
@@ -658,8 +659,8 @@ trait Paper
     }
 
     /**
-     * @param  ?scalar  $operator
-     * @param  ?scalar  $value
+     * @param  BackedEnum|DateTimeInterface|scalar|null  $operator
+     * @param  BackedEnum|DateTimeInterface|scalar|null  $value
      * @return PaperQueryBuilder<static>
      */
     public static function orWhereRelation(
@@ -675,8 +676,8 @@ trait Paper
 
     /**
      * @param  array<int, string>  $columns
-     * @param  ?scalar  $operator
-     * @param  ?scalar  $value
+     * @param  BackedEnum|DateTimeInterface|scalar|null  $operator
+     * @param  BackedEnum|DateTimeInterface|scalar|null  $value
      * @return PaperQueryBuilder<static>
      */
     public static function whereAny(array $columns, mixed $operator = null, mixed $value = null): PaperQueryBuilder
@@ -688,8 +689,8 @@ trait Paper
 
     /**
      * @param  array<int, string>  $columns
-     * @param  ?scalar  $operator
-     * @param  ?scalar  $value
+     * @param  BackedEnum|DateTimeInterface|scalar|null  $operator
+     * @param  BackedEnum|DateTimeInterface|scalar|null  $value
      * @return PaperQueryBuilder<static>
      */
     public static function orWhereAny(array $columns, mixed $operator = null, mixed $value = null): PaperQueryBuilder
@@ -701,8 +702,8 @@ trait Paper
 
     /**
      * @param  array<int, string>  $columns
-     * @param  ?scalar  $operator
-     * @param  ?scalar  $value
+     * @param  BackedEnum|DateTimeInterface|scalar|null  $operator
+     * @param  BackedEnum|DateTimeInterface|scalar|null  $value
      * @return PaperQueryBuilder<static>
      */
     public static function whereAll(array $columns, mixed $operator = null, mixed $value = null): PaperQueryBuilder
@@ -714,8 +715,8 @@ trait Paper
 
     /**
      * @param  array<int, string>  $columns
-     * @param  ?scalar  $operator
-     * @param  ?scalar  $value
+     * @param  BackedEnum|DateTimeInterface|scalar|null  $operator
+     * @param  BackedEnum|DateTimeInterface|scalar|null  $value
      * @return PaperQueryBuilder<static>
      */
     public static function orWhereAll(array $columns, mixed $operator = null, mixed $value = null): PaperQueryBuilder
@@ -727,8 +728,8 @@ trait Paper
 
     /**
      * @param  array<int, string>  $columns
-     * @param  ?scalar  $operator
-     * @param  ?scalar  $value
+     * @param  BackedEnum|DateTimeInterface|scalar|null  $operator
+     * @param  BackedEnum|DateTimeInterface|scalar|null  $value
      * @return PaperQueryBuilder<static>
      */
     public static function whereNone(array $columns, mixed $operator = null, mixed $value = null): PaperQueryBuilder
@@ -740,8 +741,8 @@ trait Paper
 
     /**
      * @param  array<int, string>  $columns
-     * @param  ?scalar  $operator
-     * @param  ?scalar  $value
+     * @param  BackedEnum|DateTimeInterface|scalar|null  $operator
+     * @param  BackedEnum|DateTimeInterface|scalar|null  $value
      * @return PaperQueryBuilder<static>
      */
     public static function orWhereNone(array $columns, mixed $operator = null, mixed $value = null): PaperQueryBuilder
@@ -784,7 +785,7 @@ trait Paper
     }
 
     /**
-     * @param  array{0: scalar, 1: scalar}  $values
+     * @param  array{0: BackedEnum|DateTimeInterface|scalar, 1: BackedEnum|DateTimeInterface|scalar}  $values
      * @return PaperQueryBuilder<static>
      */
     public static function whereBetween(
@@ -797,7 +798,7 @@ trait Paper
     }
 
     /**
-     * @param  array{0: scalar, 1: scalar}  $values
+     * @param  array{0: BackedEnum|DateTimeInterface|scalar, 1: BackedEnum|DateTimeInterface|scalar}  $values
      * @return PaperQueryBuilder<static>
      */
     public static function orWhereBetween(string $column, array $values): PaperQueryBuilder
@@ -806,7 +807,7 @@ trait Paper
     }
 
     /**
-     * @param  array{0: scalar, 1: scalar}  $values
+     * @param  array{0: BackedEnum|DateTimeInterface|scalar, 1: BackedEnum|DateTimeInterface|scalar}  $values
      * @return PaperQueryBuilder<static>
      */
     public static function whereNotBetween(string $column, array $values): PaperQueryBuilder
@@ -815,7 +816,7 @@ trait Paper
     }
 
     /**
-     * @param  array{0: scalar, 1: scalar}  $values
+     * @param  array{0: BackedEnum|DateTimeInterface|scalar, 1: BackedEnum|DateTimeInterface|scalar}  $values
      * @return PaperQueryBuilder<static>
      */
     public static function orWhereNotBetween(string $column, array $values): PaperQueryBuilder
@@ -910,8 +911,8 @@ trait Paper
 
     /**
      * @param  (Closure(PaperQueryBuilder<static>): mixed)|string|array<array-key, mixed>  $column
-     * @param  ?scalar  $operator
-     * @param  ?scalar  $value
+     * @param  BackedEnum|DateTimeInterface|scalar|null  $operator
+     * @param  BackedEnum|DateTimeInterface|scalar|null  $value
      */
     public static function firstWhere(
         array|Closure|string $column,
@@ -1162,13 +1163,11 @@ trait Paper
         $model = new static;
         $model->fill($attributes);
 
-        $slug = self::keyToString($model->getKey());
+        $saved = $model->save();
 
-        if ($slug === '') {
+        if (! $saved && self::keyToString($model->getKey()) === '') {
             throw InvalidSlugException::missing();
         }
-
-        $model->save();
 
         return $model;
     }
@@ -1873,11 +1872,16 @@ trait Paper
     }
 
     /**
+     * @internal
+     *
      * @param  array<int, scalar>|scalar  $ids
+     * @return PaperQueryBuilder<static>
      */
-    public function newQueryForRestoration(mixed $ids): never
+    public function newQueryForRestoration(mixed $ids): PaperQueryBuilder
     {
-        throw UnsupportedDatabaseQueryException::forModel(static::class);
+        $slugs = array_map(self::keyToString(...), array_values((array) $ids));
+
+        return static::query()->withoutGlobalScopes()->whereIn('slug', $slugs);
     }
 
     /**
@@ -1990,7 +1994,7 @@ trait Paper
 
         foreach ($attributes as $column => $value) {
             /**
-             * @var ?scalar $value
+             * @var BackedEnum|DateTimeInterface|scalar|null $value
              */
             $query->where($column, $value);
         }

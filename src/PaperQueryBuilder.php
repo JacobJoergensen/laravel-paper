@@ -55,7 +55,7 @@ use Throwable;
 /**
  * @template TModel of Model&PaperModel
  *
- * @phpstan-type Where array{type: string, boolean: string, column?: string, second?: string, operator?: string, value?: ?scalar, values?: array<int, scalar>, caseSensitive?: bool, wheres?: list<array{type: string, boolean: string}>, not?: bool, relation?: string, count?: int, constraint?: ?Closure, lookup?: array<int|string, int>}
+ * @phpstan-type Where array{type: string, boolean: string, column?: string, second?: string, operator?: string, value?: DateTimeInterface|scalar|null, values?: array<int, DateTimeInterface|scalar|null>, caseSensitive?: bool, wheres?: list<array{type: string, boolean: string}>, not?: bool, relation?: string, count?: int, constraint?: ?Closure, lookup?: array<int|string, int>}
  *
  * @phpstan-import-type ManifestEntry from PaperManifest
  * @phpstan-import-type ManifestFile from PaperManifest
@@ -235,6 +235,14 @@ final class PaperQueryBuilder
             $this->withoutGlobalScope($scope);
         }
 
+        return $this;
+    }
+
+    /**
+     * @internal
+     */
+    public function useWritePdo(): static
+    {
         return $this;
     }
 
@@ -566,6 +574,20 @@ final class PaperQueryBuilder
     }
 
     /**
+     * @return TModel
+     */
+    public function findOrFail(string $slug): Model
+    {
+        $model = $this->find($slug);
+
+        if ($model === null) {
+            throw new ModelNotFoundException()->setModel($this->modelClass, [$slug]);
+        }
+
+        return $model;
+    }
+
+    /**
      * @template TValue
      *
      * @param  Closure(): TValue  $callback
@@ -620,8 +642,8 @@ final class PaperQueryBuilder
      */
     public function where(
         array|Closure|string $column,
-        null|bool|float|int|string $operator = null,
-        null|bool|float|int|string $value = null,
+        null|BackedEnum|bool|DateTimeInterface|float|int|string $operator = null,
+        null|BackedEnum|bool|DateTimeInterface|float|int|string $value = null,
         string $boolean = 'and',
     ): static {
         if (is_array($column)) {
@@ -644,7 +666,7 @@ final class PaperQueryBuilder
             'type' => 'basic',
             'column' => $column,
             'operator' => $operator,
-            'value' => $value,
+            'value' => $this->whereValue($value),
             'boolean' => $boolean,
         ];
 
@@ -663,7 +685,7 @@ final class PaperQueryBuilder
         return $this->whereGroup(function (self $query) use ($conditions): void {
             foreach ($conditions as $key => $value) {
                 if (is_string($key)) {
-                    $query->where($key, '=', $this->scalarOrNull($value));
+                    $query->where($key, '=', $this->whereValue($value));
 
                     continue;
                 }
@@ -680,18 +702,26 @@ final class PaperQueryBuilder
                 $column = $value[0];
 
                 if (count($value) === 2) {
-                    $query->where($column, '=', $this->scalarOrNull($value[1]));
+                    $query->where($column, '=', $this->whereValue($value[1]));
 
                     continue;
                 }
 
-                $query->where($column, $this->scalarOrNull($value[1]), $this->scalarOrNull($value[2]));
+                $query->where($column, $this->whereValue($value[1]), $this->whereValue($value[2]));
             }
         }, $boolean);
     }
 
-    private function scalarOrNull(mixed $value): null|bool|float|int|string
+    private function whereValue(mixed $value): null|bool|Carbon|float|int|string
     {
+        if ($value instanceof BackedEnum) {
+            return $value->value;
+        }
+
+        if ($value instanceof DateTimeInterface) {
+            return Carbon::instance($value);
+        }
+
         if ($value !== null && ! is_scalar($value)) {
             throw new InvalidArgumentException(
                 sprintf('A where value must be scalar or null, %s given.', get_debug_type($value))
@@ -747,8 +777,8 @@ final class PaperQueryBuilder
      */
     public function orWhere(
         array|Closure|string $column,
-        null|bool|float|int|string $operator = null,
-        null|bool|float|int|string $value = null,
+        null|BackedEnum|bool|DateTimeInterface|float|int|string $operator = null,
+        null|BackedEnum|bool|DateTimeInterface|float|int|string $value = null,
     ): static {
         [$operator, $value] = $this->resolveOperator($operator, $value, func_num_args() === 2);
 
@@ -760,8 +790,8 @@ final class PaperQueryBuilder
      */
     public function whereNot(
         array|Closure|string $column,
-        null|bool|float|int|string $operator = null,
-        null|bool|float|int|string $value = null,
+        null|BackedEnum|bool|DateTimeInterface|float|int|string $operator = null,
+        null|BackedEnum|bool|DateTimeInterface|float|int|string $value = null,
         string $boolean = 'and',
     ): static {
         [$operator, $value] = $this->resolveOperator($operator, $value, func_num_args() === 2);
@@ -776,8 +806,8 @@ final class PaperQueryBuilder
      */
     public function orWhereNot(
         array|Closure|string $column,
-        null|bool|float|int|string $operator = null,
-        null|bool|float|int|string $value = null,
+        null|BackedEnum|bool|DateTimeInterface|float|int|string $operator = null,
+        null|BackedEnum|bool|DateTimeInterface|float|int|string $value = null,
     ): static {
         [$operator, $value] = $this->resolveOperator($operator, $value, func_num_args() === 2);
 
@@ -875,7 +905,7 @@ final class PaperQueryBuilder
             'type' => $type,
             'column' => $column,
             'operator' => $operator,
-            'value' => $this->scalarOrNull($value),
+            'value' => $this->whereValue($value),
             'boolean' => $boolean,
         ];
 
@@ -948,8 +978,8 @@ final class PaperQueryBuilder
     }
 
     /**
-     * @param  ?scalar  $operator
-     * @param  ?scalar  $value
+     * @param  BackedEnum|DateTimeInterface|scalar|null  $operator
+     * @param  BackedEnum|DateTimeInterface|scalar|null  $value
      */
     public function whereRelation(
         string $relation,
@@ -966,8 +996,8 @@ final class PaperQueryBuilder
     }
 
     /**
-     * @param  ?scalar  $operator
-     * @param  ?scalar  $value
+     * @param  BackedEnum|DateTimeInterface|scalar|null  $operator
+     * @param  BackedEnum|DateTimeInterface|scalar|null  $value
      */
     public function orWhereRelation(
         string $relation,
@@ -1095,10 +1125,12 @@ final class PaperQueryBuilder
     }
 
     /**
-     * @param  array<int, scalar>  $values
+     * @param  array<int, BackedEnum|DateTimeInterface|scalar>  $values
      */
     public function whereIn(string $column, array $values, string $boolean = 'and', bool $not = false): static
     {
+        $values = array_map($this->whereValue(...), $values);
+
         $where = [
             'type' => $not ? 'notIn' : 'in',
             'column' => $column,
@@ -1118,7 +1150,7 @@ final class PaperQueryBuilder
     }
 
     /**
-     * @param  array<int, scalar>  $values
+     * @param  array<int, BackedEnum|DateTimeInterface|scalar>  $values
      */
     public function orWhereIn(string $column, array $values): static
     {
@@ -1126,7 +1158,7 @@ final class PaperQueryBuilder
     }
 
     /**
-     * @param  array<int, scalar>  $values
+     * @param  array<int, BackedEnum|DateTimeInterface|scalar>  $values
      */
     public function whereNotIn(string $column, array $values, string $boolean = 'and'): static
     {
@@ -1134,7 +1166,7 @@ final class PaperQueryBuilder
     }
 
     /**
-     * @param  array<int, scalar>  $values
+     * @param  array<int, BackedEnum|DateTimeInterface|scalar>  $values
      */
     public function orWhereNotIn(string $column, array $values): static
     {
@@ -1289,8 +1321,8 @@ final class PaperQueryBuilder
 
     /**
      * @param  array<int, string>  $columns
-     * @param  ?scalar  $operator
-     * @param  ?scalar  $value
+     * @param  BackedEnum|DateTimeInterface|scalar|null  $operator
+     * @param  BackedEnum|DateTimeInterface|scalar|null  $value
      */
     public function whereAny(
         array $columns,
@@ -1309,8 +1341,8 @@ final class PaperQueryBuilder
 
     /**
      * @param  array<int, string>  $columns
-     * @param  ?scalar  $operator
-     * @param  ?scalar  $value
+     * @param  BackedEnum|DateTimeInterface|scalar|null  $operator
+     * @param  BackedEnum|DateTimeInterface|scalar|null  $value
      */
     public function orWhereAny(array $columns, mixed $operator = null, mixed $value = null): static
     {
@@ -1321,8 +1353,8 @@ final class PaperQueryBuilder
 
     /**
      * @param  array<int, string>  $columns
-     * @param  ?scalar  $operator
-     * @param  ?scalar  $value
+     * @param  BackedEnum|DateTimeInterface|scalar|null  $operator
+     * @param  BackedEnum|DateTimeInterface|scalar|null  $value
      */
     public function whereAll(
         array $columns,
@@ -1341,8 +1373,8 @@ final class PaperQueryBuilder
 
     /**
      * @param  array<int, string>  $columns
-     * @param  ?scalar  $operator
-     * @param  ?scalar  $value
+     * @param  BackedEnum|DateTimeInterface|scalar|null  $operator
+     * @param  BackedEnum|DateTimeInterface|scalar|null  $value
      */
     public function orWhereAll(array $columns, mixed $operator = null, mixed $value = null): static
     {
@@ -1353,8 +1385,8 @@ final class PaperQueryBuilder
 
     /**
      * @param  array<int, string>  $columns
-     * @param  ?scalar  $operator
-     * @param  ?scalar  $value
+     * @param  BackedEnum|DateTimeInterface|scalar|null  $operator
+     * @param  BackedEnum|DateTimeInterface|scalar|null  $value
      */
     public function whereNone(
         array $columns,
@@ -1371,8 +1403,8 @@ final class PaperQueryBuilder
 
     /**
      * @param  array<int, string>  $columns
-     * @param  ?scalar  $operator
-     * @param  ?scalar  $value
+     * @param  BackedEnum|DateTimeInterface|scalar|null  $operator
+     * @param  BackedEnum|DateTimeInterface|scalar|null  $value
      */
     public function orWhereNone(array $columns, mixed $operator = null, mixed $value = null): static
     {
@@ -1414,7 +1446,7 @@ final class PaperQueryBuilder
     }
 
     /**
-     * @param  array<array-key, scalar>  $values
+     * @param  array<array-key, mixed>  $values
      */
     private function guardBounds(array $values): void
     {
@@ -1426,7 +1458,7 @@ final class PaperQueryBuilder
     }
 
     /**
-     * @param  array{0: scalar, 1: scalar}  $values
+     * @param  array{0: BackedEnum|DateTimeInterface|scalar, 1: BackedEnum|DateTimeInterface|scalar}  $values
      */
     public function whereBetween(string $column, array $values, string $boolean = 'and', bool $not = false): static
     {
@@ -1435,7 +1467,7 @@ final class PaperQueryBuilder
         $this->wheres[] = [
             'type' => $not ? 'notBetween' : 'between',
             'column' => $column,
-            'values' => $values,
+            'values' => array_map($this->whereValue(...), $values),
             'boolean' => $boolean,
         ];
 
@@ -1443,7 +1475,7 @@ final class PaperQueryBuilder
     }
 
     /**
-     * @param  array{0: scalar, 1: scalar}  $values
+     * @param  array{0: BackedEnum|DateTimeInterface|scalar, 1: BackedEnum|DateTimeInterface|scalar}  $values
      */
     public function orWhereBetween(string $column, array $values): static
     {
@@ -1451,7 +1483,7 @@ final class PaperQueryBuilder
     }
 
     /**
-     * @param  array{0: scalar, 1: scalar}  $values
+     * @param  array{0: BackedEnum|DateTimeInterface|scalar, 1: BackedEnum|DateTimeInterface|scalar}  $values
      */
     public function whereNotBetween(string $column, array $values, string $boolean = 'and'): static
     {
@@ -1459,7 +1491,7 @@ final class PaperQueryBuilder
     }
 
     /**
-     * @param  array{0: scalar, 1: scalar}  $values
+     * @param  array{0: BackedEnum|DateTimeInterface|scalar, 1: BackedEnum|DateTimeInterface|scalar}  $values
      */
     public function orWhereNotBetween(string $column, array $values): static
     {
@@ -1681,8 +1713,8 @@ final class PaperQueryBuilder
 
     /**
      * @param  (Closure(static): mixed)|string|array<array-key, mixed>  $column
-     * @param  ?scalar  $operator
-     * @param  ?scalar  $value
+     * @param  BackedEnum|DateTimeInterface|scalar|null  $operator
+     * @param  BackedEnum|DateTimeInterface|scalar|null  $value
      * @return ?TModel
      */
     public function firstWhere(array|Closure|string $column, mixed $operator = null, mixed $value = null): ?Model
@@ -1790,12 +1822,32 @@ final class PaperQueryBuilder
 
     public function min(string $column): mixed
     {
-        return collect($this->columnValues($column))->min();
+        return self::firstInOrder($this->columnValues($column), 'asc');
     }
 
     public function max(string $column): mixed
     {
-        return collect($this->columnValues($column))->max();
+        return self::firstInOrder($this->columnValues($column), 'desc');
+    }
+
+    /**
+     * @param  list<mixed>  $values
+     */
+    private static function firstInOrder(array $values, string $direction): mixed
+    {
+        $present = collect($values)->whereNotNull();
+
+        if (! self::hasText($values)) {
+            return $direction === 'desc' ? $present->max() : $present->min();
+        }
+
+        $sign = $direction === 'desc' ? -1 : 1;
+
+        return $present->reduce(
+            fn (mixed $first, mixed $value): mixed => $first === null || self::compareText($value, $first) * $sign < 0
+                ? $value
+                : $first,
+        );
     }
 
     public function sum(string $column): float|int
@@ -2300,8 +2352,7 @@ final class PaperQueryBuilder
             $row = [];
 
             foreach ($columns as $column) {
-                $value = $this->attribute($model, $column);
-                $row[] = $value instanceof BackedEnum ? $value->value : $value;
+                $row[] = $this->storedValue($model, $column);
             }
 
             $rows[] = $row;
@@ -2519,14 +2570,10 @@ final class PaperQueryBuilder
     private function applyOrdersAndLimits(Collection $models): Collection
     {
         foreach (array_reverse($this->allOrders()) as $order) {
-            $models = $models->sortBy(
-                function (Model $model) use ($order): array {
-                    $value = $this->attribute($model, $order['column']);
-
-                    return [$value !== null, $value instanceof BackedEnum ? $value->value : $value];
-                },
-                SORT_REGULAR,
-                $order['direction'] === 'desc'
+            $models = self::sortByValue(
+                $models,
+                fn (Model $model): mixed => $this->storedValue($model, $order['column']),
+                $order['direction'],
             );
         }
 
@@ -2535,6 +2582,65 @@ final class PaperQueryBuilder
         }
 
         return $this->applyLimits($models);
+    }
+
+    /**
+     * @internal
+     *
+     * @template TItem
+     *
+     * @param  Collection<int, TItem>  $items
+     * @param  Closure(TItem): mixed  $value
+     * @return Collection<int, TItem>
+     */
+    public static function sortByValue(Collection $items, Closure $value, string $direction): Collection
+    {
+        $values = $items->map($value)->all();
+
+        if (! self::hasText($values)) {
+            return $items->sortBy(
+                fn (mixed $item, int $key): array => [$values[$key] !== null, $values[$key]],
+                SORT_REGULAR,
+                $direction === 'desc',
+            );
+        }
+
+        $descending = fn (mixed $left, mixed $right): int => self::compareText($right, $left);
+
+        uasort($values, $direction === 'desc' ? $descending : self::compareText(...));
+
+        return collect(array_keys($values))->map(fn (int $key): mixed => $items[$key]);
+    }
+
+    /**
+     * @param  array<int, mixed>  $values
+     */
+    private static function hasText(array $values): bool
+    {
+        return array_any($values, fn (mixed $value): bool => is_string($value) && ! is_numeric($value));
+    }
+
+    private static function compareText(mixed $left, mixed $right): int
+    {
+        $isText = is_string($left) && is_string($right) && ! is_numeric($left) && ! is_numeric($right);
+
+        if ($isText) {
+            return strnatcasecmp($left, $right) ?: strcmp($left, $right);
+        }
+
+        return [self::textRank($left), $left] <=> [self::textRank($right), $right];
+    }
+
+    private static function textRank(mixed $value): int
+    {
+        return match (true) {
+            $value === null => 0,
+            $value === '' => 1,
+            is_bool($value) => 2,
+            is_numeric($value) => 3,
+            is_string($value) => 4,
+            default => 5,
+        };
     }
 
     /**
@@ -2613,16 +2719,12 @@ final class PaperQueryBuilder
         }
 
         foreach (array_reverse($orders) as $order) {
-            $records = $records->sortBy(
-                function (array $record) use ($order, $updatedAt): array {
-                    $value = $order['column'] === $updatedAt
-                        ? $record['mtime']
-                        : $this->recordValue($record, $order['column']);
-
-                    return [$value !== null, $value];
-                },
-                SORT_REGULAR,
-                $order['direction'] === 'desc'
+            $records = self::sortByValue(
+                $records,
+                fn (array $record): mixed => $order['column'] === $updatedAt
+                    ? $record['mtime']
+                    : $this->recordValue($record, $order['column']),
+                $order['direction'],
             );
         }
 
@@ -2798,7 +2900,7 @@ final class PaperQueryBuilder
                 $result = match ($aggregate['function']) {
                     'count' => count($values),
                     'exists' => $values !== [],
-                    'max' => collect($values)->max(),
+                    'max' => self::firstInOrder($values, 'desc'),
                     'sum' => array_reduce(
                         $values,
                         fn (null|float|int $total, mixed $value): null|float|int => is_numeric($value)
@@ -2934,7 +3036,7 @@ final class PaperQueryBuilder
 
     private function matchesWheres(Model $model): bool
     {
-        $resolve = fn (string $column): mixed => $this->attribute($model, $column);
+        $resolve = fn (string $column): mixed => $this->storedValue($model, $column);
 
         return $this->matchesScopes($resolve, $model) && $this->matches($resolve, $this->wheres, $model) === true;
     }
@@ -2982,6 +3084,13 @@ final class PaperQueryBuilder
         }
 
         return str_contains($column, '.') ? data_get($model, $column) : $model->getAttribute($column);
+    }
+
+    private function storedValue(Model $model, string $column): mixed
+    {
+        $value = $this->attribute($model, $column);
+
+        return $value instanceof BackedEnum ? $value->value : $value;
     }
 
     /**
@@ -3080,7 +3189,7 @@ final class PaperQueryBuilder
         $expected = $where['value'] ?? null;
         $values = $where['values'] ?? [];
         $lookup = $where['lookup'] ?? [];
-        $pattern = (string) ($expected ?? '');
+        $pattern = is_string($expected) ? $expected : '';
         $caseSensitive = $where['caseSensitive'] ?? false;
 
         if (in_array($where['type'], ['in', 'notIn'], true) && $values === []) {
@@ -3094,7 +3203,14 @@ final class PaperQueryBuilder
             return null;
         }
 
-        if (in_array($operator, ['like', 'not like'], true) && ! is_string($value)) {
+        $isPattern = in_array($where['type'], ['like', 'notLike', 'regexp', 'notRegexp'], true)
+            || in_array($operator, ['like', 'not like'], true);
+
+        if ($isPattern && (is_int($value) || is_float($value))) {
+            $value = (string) $value;
+        }
+
+        if ($isPattern && ! is_string($value)) {
             return null;
         }
 
@@ -3116,14 +3232,14 @@ final class PaperQueryBuilder
                     fn (mixed $item): bool => (is_string($item) || is_int($item)) && isset($lookup[$item]),
                 )
                 : null,
-            'like' => is_string($value) ? $this->evaluateLike($value, $pattern, $caseSensitive) : null,
-            'notLike' => is_string($value) ? ! $this->evaluateLike($value, $pattern, $caseSensitive) : null,
-            'regexp' => is_string($value) ? preg_match($pattern, $value) === 1 : null,
-            'notRegexp' => is_string($value) ? preg_match($pattern, $value) === 0 : null,
+            'like' => is_string($value) && $this->evaluateLike($value, $pattern, $caseSensitive),
+            'notLike' => is_string($value) && ! $this->evaluateLike($value, $pattern, $caseSensitive),
+            'regexp' => is_string($value) && preg_match($pattern, $value) === 1,
+            'notRegexp' => is_string($value) && preg_match($pattern, $value) === 0,
             'null' => $value === null,
             'notNull' => $value !== null,
-            'between' => $this->evaluateBetween($value, $values),
-            'notBetween' => ! $this->evaluateBetween($value, $values),
+            'between' => $this->evaluateBetween($value, $values, false),
+            'notBetween' => $this->evaluateBetween($value, $values, true),
             'date', 'year', 'month', 'day' => $this->evaluateDate($value, $where['type'], $operator, $expected),
             default => $this->evaluateCondition($value, $operator, $expected),
         };
@@ -3156,7 +3272,7 @@ final class PaperQueryBuilder
         return $this->evaluateCondition($actual, $operator, $expected);
     }
 
-    private function toDate(mixed $value): ?Carbon
+    private function toDate(mixed $value, string $timezone = 'UTC'): ?Carbon
     {
         if ($value instanceof DateTimeInterface) {
             return Carbon::instance($value);
@@ -3168,7 +3284,7 @@ final class PaperQueryBuilder
 
         if (is_string($value) && $value !== '') {
             try {
-                return Carbon::parse($value, 'UTC');
+                return Carbon::parse($value, $timezone);
             } catch (Throwable) {
                 return null;
             }
@@ -3177,8 +3293,25 @@ final class PaperQueryBuilder
         return null;
     }
 
+    private function toMoment(mixed $value): mixed
+    {
+        $isDate = is_int($value)
+            || (is_string($value) && preg_match('/^\d{4}-\d{2}-\d{2}/', $value) === 1);
+
+        return $isDate ? $this->toDate($value, date_default_timezone_get()) ?? $value : $value;
+    }
+
     private function evaluateCondition(mixed $actual, string $operator, mixed $expected): bool
     {
+        if ($actual instanceof DateTimeInterface || $expected instanceof DateTimeInterface) {
+            $actual = $this->toMoment($actual);
+            $expected = $this->toMoment($expected);
+        }
+
+        if ($expected instanceof DateTimeInterface && ! $actual instanceof DateTimeInterface) {
+            $expected = $expected->format('Y-m-d H:i:s');
+        }
+
         $bothPresent = $actual !== null && $expected !== null;
 
         $equal = match (true) {
@@ -3213,7 +3346,7 @@ final class PaperQueryBuilder
     }
 
     /**
-     * @param  array<array-key, scalar>  $values
+     * @param  array<array-key, DateTimeInterface|scalar|null>  $values
      * @param  array<int|string, int>  $lookup
      */
     private function evaluateIn(mixed $value, array $values, array $lookup): bool
@@ -3226,10 +3359,18 @@ final class PaperQueryBuilder
     }
 
     /**
-     * @param  array<int, scalar>  $values
+     * @param  array<int, DateTimeInterface|scalar|null>  $values
      */
-    private function evaluateBetween(mixed $value, array $values): bool
+    private function evaluateBetween(mixed $value, array $values, bool $not): ?bool
     {
-        return $value >= reset($values) && $value <= end($values);
+        $from = reset($values);
+        $to = end($values);
+
+        $outside = self::either(
+            $from === null ? null : $this->evaluateCondition($value, '<', $from),
+            $to === null ? null : $this->evaluateCondition($value, '>', $to),
+        );
+
+        return $not || $outside === null ? $outside : ! $outside;
     }
 }

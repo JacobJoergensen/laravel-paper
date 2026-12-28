@@ -185,6 +185,18 @@ it('picks among the records the ofMany closure allows', function (): void {
     expect(Author::find('john-doe')->latestPublishedPost?->slug)->toBe('a-published');
 });
 
+it('picks text with ofMany from the order orderBy puts it in', function (): void {
+    PaperFake::fake(Post::class, [
+        'a' => ['author_slug' => 'john-doe', 'title' => 'Zebra'],
+        'b' => ['author_slug' => 'john-doe', 'title' => 'apple'],
+    ]);
+
+    $relation = Author::find('john-doe')->firstPost();
+    $picked = $relation->ofMany('title', 'max')->getResults();
+
+    expect($picked?->slug)->toBe('a');
+});
+
 it('breaks a tie in ofMany by the next column, in the direction that column asks for', function (): void {
     PaperFake::fake(Post::class, [
         'a-early' => ['author_slug' => 'john-doe', 'order' => 2, 'date' => '2024-01-01'],

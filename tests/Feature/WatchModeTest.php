@@ -152,3 +152,24 @@ it('keeps a trusted manifest current through every write without rereading the d
     })->and($adapter->counts['listing'])->toBe(0)
         ->and($adapter->counts['read'])->toBe(0);
 })->with(['create', 'update', 'rename', 'delete']);
+
+it('lists a record once after its file is renamed outside the app to another case', function (): void {
+    $posts = base_path('tests/content/posts');
+    file_put_contents("$posts/__watch_case__.md", "---\ntitle: Case\n---\n");
+
+    try {
+        config(['paper.watch' => true]);
+        app()->forgetInstance(PaperManifest::class);
+        Post::all();
+
+        rename("$posts/__watch_case__.md", "$posts/__WATCH_case__.md");
+        app()->forgetInstance(PaperManifest::class);
+
+        $slugs = Post::whereLike('slug', '%watch%')->pluck('slug');
+
+        expect($slugs->all())->toBe(['__WATCH_case__']);
+    } finally {
+        @unlink("$posts/__WATCH_case__.md");
+        @unlink("$posts/__watch_case__.md");
+    }
+});

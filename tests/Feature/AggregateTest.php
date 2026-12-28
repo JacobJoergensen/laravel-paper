@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use JacobJoergensen\LaravelPaper\PaperQueryBuilder;
+use JacobJoergensen\LaravelPaper\Testing\PaperFake;
 use JacobJoergensen\LaravelPaper\Tests\Fixtures\Post;
 
 function writeAggregatePost(string $slug, string $frontmatter): void
@@ -59,7 +60,7 @@ it('ignores orderBy and limit when aggregating, matching SQL', function (): void
         ->and($query->max('order'))->toBe(3);
 });
 
-it('compares mixed types in min and max with PHP rules rather than skipping non-numeric values', function (): void {
+it('compares mixed types in min and max rather than skipping non-numeric values', function (): void {
     writeAggregatePost('mixed-low', 'rating: 3');
     writeAggregatePost('mixed-text', 'rating: nope');
     writeAggregatePost('mixed-high', 'rating: 10');
@@ -72,4 +73,16 @@ it('aggregates the cast value rather than the raw frontmatter string', function 
     writeAggregatePost('cast', 'views: "3"');
 
     expect(Post::min('views'))->toBe(3);
+});
+
+it('takes the lowest and highest text from the order orderBy puts it in', function (): void {
+    PaperFake::fake(Post::class, [
+        'a' => ['title' => 'Chapter 1'],
+        'b' => ['title' => 'apple'],
+        'c' => ['title' => 'Zebra'],
+        'd' => ['title' => 'chapter 2'],
+    ]);
+
+    expect(Post::min('title'))->toBe('apple')
+        ->and(Post::max('title'))->toBe('Zebra');
 });

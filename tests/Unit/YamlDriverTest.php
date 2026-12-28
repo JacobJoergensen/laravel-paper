@@ -60,6 +60,8 @@ it('reads an unquoted date as the date it states and writes it back as that date
         'moment: 2024-01-15 10:30:00',
         'precise: 2024-01-15 10:30:00.25',
         'zoned: 2024-01-15T10:30:00+02:00',
+        'utc: 2024-01-15T10:30:00Z',
+        'midnight: 2024-01-15T00:00:00Z',
     ]));
 
     expect($data)->toBe([
@@ -67,6 +69,8 @@ it('reads an unquoted date as the date it states and writes it back as that date
         'moment' => '2024-01-15 10:30:00',
         'precise' => '2024-01-15 10:30:00.250000',
         'zoned' => '2024-01-15 10:30:00+02:00',
+        'utc' => '2024-01-15 10:30:00+00:00',
+        'midnight' => '2024-01-15 00:00:00+00:00',
     ])->and($driver->parse($driver->serialize($data)))->toBe($data);
 });
 

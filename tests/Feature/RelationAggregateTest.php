@@ -32,6 +32,17 @@ it('adds a sum and a highest value to each record, and null where nothing is rel
         ->and($highest->all())->toBe(['amy' => null, 'bob' => 7]);
 });
 
+it('takes the highest related text from the order orderBy puts it in', function (): void {
+    PaperFake::fake(Post::class, [
+        'one' => ['author_slug' => 'bob', 'title' => 'Zebra'],
+        'two' => ['author_slug' => 'bob', 'title' => 'apple'],
+    ]);
+
+    $author = Author::withMax('posts', 'title')->find('bob');
+
+    expect($author->posts_max_title)->toBe('Zebra');
+});
+
 it('sums a related column through each kind of relation', function (Closure $sum, int $expected): void {
     PaperFake::fake(Post::class, [
         'newest' => ['author_slug' => 'bob', 'views' => 5, 'created_at' => '2026-02-01'],

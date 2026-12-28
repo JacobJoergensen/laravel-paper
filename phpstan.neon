@@ -19,6 +19,10 @@ parameters:
           identifier: return.type
           path: */src/Paper.php
           reportUnmatched: false
+        # A Paper query is not an Eloquent Builder, but Laravel restores queued models through this method.
+        - message: '#^Return type .+::newQueryForRestoration\(\) should be compatible with return type#'
+          identifier: method.childReturnType
+          path: */src/Paper.php
         # Automatic relationship loading only exists on newer Laravel 12.
         - identifier: function.alreadyNarrowedType
           path: */src/Paper.php

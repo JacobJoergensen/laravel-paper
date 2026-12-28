@@ -17,6 +17,7 @@ use JacobJoergensen\LaravelPaper\Exceptions\FileParseException;
 use JacobJoergensen\LaravelPaper\Exceptions\ManifestCacheException;
 use JacobJoergensen\LaravelPaper\StorageAdapters\BestEffortWriter;
 use JacobJoergensen\LaravelPaper\StorageAdapters\LocalAdapter;
+use League\Flysystem\FilesystemException;
 
 /**
  * @internal
@@ -274,13 +275,25 @@ final class PaperManifest
             }
         }
 
-        foreach ($cached as $slug => $cachedEntry) {
-            if (isset($entries[$slug])) {
-                continue;
+        $unlisted = array_diff_key($cached, $entries);
+        $lowercase = fn (int|string $slug): string => mb_strtolower((string) $slug);
+        $listed = $unlisted === [] ? [] : array_flip(array_map($lowercase, array_keys($index)));
+        $relisted = null;
+
+        foreach ($unlisted as $slug => $cachedEntry) {
+            if (isset($listed[$lowercase($slug)])) {
+                $relisted ??= $this->index(
+                    $source,
+                    $source->adapter->listing($source->path, $source->driver->extensions(), $source->nested),
+                );
+
+                if (! isset($relisted[$slug])) {
+                    continue;
+                }
             }
 
             $path = $source->path.'/'.$slug.'.'.$cachedEntry['ext'];
-            $mtime = $source->adapter->lastModified($path);
+            $mtime = $this->lastModified($source, $path);
 
             if ($mtime === null) {
                 continue;
@@ -297,6 +310,17 @@ final class PaperManifest
         ksort($entries, SORT_STRING);
 
         return $entries;
+    }
+
+    private function lastModified(ContentSource $source, string $path): ?int
+    {
+        $mtime = $source->adapter->lastModified($path);
+
+        if ($mtime === null && $source->adapter->exists($path)) {
+            throw FileParseException::unreadable($path);
+        }
+
+        return $mtime;
     }
 
     /**
@@ -536,7 +560,7 @@ final class PaperManifest
      */
     private function resync(ContentSource $source, array $entries, string $slug, string $path): array
     {
-        $mtime = $source->adapter->lastModified($path);
+        $mtime = $this->lastModified($source, $path);
 
         unset($entries[$slug]);
 
@@ -642,7 +666,7 @@ final class PaperManifest
 
                 return $entries;
             });
-        } catch (FileParseException) {
+        } catch (FileParseException|FilesystemException) {
             $merged = null;
         }
 

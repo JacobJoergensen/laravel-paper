@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use JacobJoergensen\LaravelPaper\PaperQueryBuilder;
 use JacobJoergensen\LaravelPaper\Relations\HasOnePaper;
 use JacobJoergensen\LaravelPaper\Testing\PaperFake;
 use JacobJoergensen\LaravelPaper\Tests\Fixtures\Author;
@@ -42,4 +43,13 @@ it('orders an enum column by its stored value', function (): void {
     $slugs = $this->post::orderBy('status')->pluck('slug');
 
     expect($slugs->all())->toBe(['c', 'a', 'b']);
+});
+
+it('filters an enum column by its stored value or by its case', function (): void {
+    $slugs = fn (PaperQueryBuilder $query): array => $query->pluck('slug')->all();
+
+    expect($slugs($this->post::where('status', 'published')))->toBe(['b'])
+        ->and($slugs($this->post::where('status', PostStatus::Published)))->toBe(['b'])
+        ->and($slugs($this->post::where(['status' => PostStatus::Published])))->toBe(['b'])
+        ->and($slugs($this->post::whereIn('status', ['draft', PostStatus::Archived])))->toBe(['a', 'c']);
 });

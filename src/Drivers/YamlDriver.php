@@ -57,13 +57,26 @@ final readonly class YamlDriver implements DriverContract
             throw FileParseException::invalidYaml('Root must be a mapping');
         }
 
-        array_walk_recursive($data, function (mixed &$value): void {
+        /**
+         * @var array<string, mixed>
+         */
+        return $this->datesAsText($data, 'UTC');
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $data
+     * @return array<array-key, mixed>
+     */
+    private function datesAsText(array $data, string $impliedZone): array
+    {
+        array_walk_recursive($data, function (mixed &$value) use ($impliedZone): void {
             if ($value instanceof DateTimeInterface) {
                 $seconds = $value->format('u') === '000000' ? 's' : 's.u';
+                $isZoneless = $value->getTimezone()->getName() === $impliedZone;
 
                 $format = match (true) {
-                    $value->format('H:i:s.u') === '00:00:00.000000' && $value->getOffset() === 0 => 'Y-m-d',
-                    $value->getOffset() === 0 => "Y-m-d H:i:$seconds",
+                    $value->format('H:i:s.u') === '00:00:00.000000' && $isZoneless => 'Y-m-d',
+                    $isZoneless => "Y-m-d H:i:$seconds",
                     default => "Y-m-d H:i:{$seconds}P",
                 };
 
@@ -71,9 +84,6 @@ final readonly class YamlDriver implements DriverContract
             }
         });
 
-        /**
-         * @var array<string, mixed>
-         */
         return $data;
     }
 
@@ -92,7 +102,7 @@ final readonly class YamlDriver implements DriverContract
             $flags = Yaml::DUMP_MULTI_LINE_LITERAL_BLOCK
                 | Yaml::DUMP_EMPTY_ARRAY_AS_SEQUENCE
                 | Yaml::DUMP_EXCEPTION_ON_INVALID_TYPE;
-            $yaml = Yaml::dump($data, PHP_INT_MAX, 4, $flags);
+            $yaml = Yaml::dump($this->datesAsText($data, date_default_timezone_get()), PHP_INT_MAX, 4, $flags);
         } catch (DumpException $e) {
             throw FileSerializeException::invalidYaml($e->getMessage());
         }

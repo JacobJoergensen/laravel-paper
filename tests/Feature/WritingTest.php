@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Cache\Events\KeyWritten;
 use Illuminate\Database\Eloquent\Casts\AsCollection;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
 use JacobJoergensen\LaravelPaper\Attributes\ContentPath;
@@ -213,6 +214,26 @@ it('creates a record that can be found right away', function (): void {
 it('throws when creating without a slug', function (): void {
     Post::create(['title' => 'No Slug']);
 })->throws(InvalidSlugException::class);
+
+it('creates a record with the slug a creating listener sets', function (): void {
+    Post::creating(fn (Post $post): string => $post->slug = '__save_test__listener');
+
+    Post::create(['title' => 'From Listener']);
+
+    $post = Post::find('__save_test__listener');
+
+    expect($post?->title)->toBe('From Listener');
+});
+
+it('saves a date object without a cast as the date it holds', function (): void {
+    $post = new Post(['slug' => '__save_test__date']);
+    $post->date = Date::parse('2024-03-15');
+    $post->save();
+
+    $saved = Post::find('__save_test__date');
+
+    expect($saved?->date)->toBe('2024-03-15');
+});
 
 it('refuses to save a model without a slug', function (): void {
     $post = new Post;

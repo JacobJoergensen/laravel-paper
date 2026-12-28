@@ -18,6 +18,8 @@ final class CountingAdapter implements StorageAdapterContract
 
     public bool $failRead = false;
 
+    public bool $failLastModified = false;
+
     /** @var array<string, array{contents: string, mtime: int}> */
     private array $files = [];
 
@@ -98,6 +100,10 @@ final class CountingAdapter implements StorageAdapterContract
 
     public function lastModified(string $path): ?int
     {
+        if ($this->failLastModified) {
+            return null;
+        }
+
         return $this->files[$path]['mtime'] ?? null;
     }
 
