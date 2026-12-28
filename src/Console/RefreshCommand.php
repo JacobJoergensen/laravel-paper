@@ -12,7 +12,7 @@ use Symfony\Component\Console\Attribute\AsCommand;
 #[AsCommand(name: 'paper:refresh')]
 final class RefreshCommand extends PaperCommand
 {
-    protected $signature = 'paper:refresh {model?* : Paper model classes, defaults to every model in app/Models}';
+    protected $signature = 'paper:refresh {model?* : Paper model classes, defaults to every model in paper.model_paths}';
 
     protected $description = 'Rebuild the manifest from scratch';
 

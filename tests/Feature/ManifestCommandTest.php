@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\File;
 use JacobJoergensen\LaravelPaper\Cache\PaperManifest;
 use JacobJoergensen\LaravelPaper\PaperModel;
 use JacobJoergensen\LaravelPaper\PaperQueryBuilder;
@@ -72,8 +74,8 @@ it('reports a single record in the singular', function (string $command, string 
     'validate' => ['paper:validate', '1 file valid.'],
 ]);
 
-it('covers every Paper model in app/Models when none are named', function (): void {
-    $this->app->useAppPath(dirname(__DIR__).'/Fixtures/DiscoveryApp');
+it('covers the models in every directory a model path matches when none are named', function (): void {
+    config(['paper.model_paths' => [dirname(__DIR__).'/Fixtures/Discovery*/Models']]);
 
     $this->artisan('paper:clear')
         ->assertSuccessful()
@@ -102,7 +104,7 @@ it('rejects a named model that uses the Paper trait without the PaperModel inter
 });
 
 it('rejects a discovered model that uses the Paper trait without the PaperModel interface', function (): void {
-    $this->app->useAppPath(dirname(__DIR__).'/Fixtures/ContractlessApp');
+    config(['paper.model_paths' => [dirname(__DIR__).'/Fixtures/ContractlessApp/Models']]);
 
     $this->artisan('paper:warm')
         ->assertExitCode(2)
@@ -123,16 +125,44 @@ it('clears the manifest of the current request, not the one the console app was 
     expect($adapter->counts['read'])->toBeGreaterThan(0);
 });
 
+it('covers a model once when model paths overlap', function (): void {
+    $app = dirname(__DIR__).'/Fixtures/DiscoveryApp';
+    config(['paper.model_paths' => [$app, $app.'/Models']]);
+
+    Artisan::call('paper:clear');
+    $output = Artisan::output();
+
+    expect(substr_count($output, 'manifest cleared.'))->toBe(1);
+});
+
+it('searches a model path with brackets in it', function (): void {
+    $path = base_path('[client]/Models');
+    File::ensureDirectoryExists($path);
+    File::copy(dirname(__DIR__).'/Fixtures/DiscoveryApp/Models/DiscoveredPost.php', $path.'/DiscoveredPost.php');
+    config(['paper.model_paths' => [$path]]);
+
+    $this->artisan('paper:clear')->assertSuccessful();
+});
+
+it('names the model path that does not match a directory', function (): void {
+    config(['paper.model_paths' => [dirname(__DIR__).'/Fixtures/DiscoveryApp/Models', 'missing/*/Models']]);
+
+    $this->artisan('paper:warm')
+        ->assertExitCode(2)
+        ->expectsOutputToContain('missing/*/Models in paper.model_paths does not match a directory.');
+});
+
 it('fails instead of silently passing when the app has no Paper models', function (): void {
+    config(['paper.model_paths' => [dirname(__DIR__).'/content']]);
+
     $this->artisan('paper:warm')
         ->assertExitCode(2)
         ->expectsOutputToContain('No Paper models found');
 });
 
 it('picks up content changed by a deploy when optimize runs', function (): void {
-    config(['paper.watch' => false]);
+    config(['paper.watch' => false, 'paper.model_paths' => [dirname(__DIR__).'/Fixtures/DiscoveryApp/Models']]);
     app()->forgetInstance(PaperManifest::class);
-    $this->app->useAppPath(dirname(__DIR__).'/Fixtures/DiscoveryApp');
 
     $path = PaperQueryBuilder::sourceFor(DiscoveredPost::class)->path.'/deployed.md';
     $adapter = new CountingAdapter;
@@ -149,7 +179,7 @@ it('picks up content changed by a deploy when optimize runs', function (): void 
 });
 
 it('clears the manifest when optimize:clear runs', function (): void {
-    $this->app->useAppPath(dirname(__DIR__).'/Fixtures/DiscoveryApp');
+    config(['paper.model_paths' => [dirname(__DIR__).'/Fixtures/DiscoveryApp/Models']]);
     $adapter = fakePostAdapter(DiscoveredPost::class);
 
     DiscoveredPost::all();

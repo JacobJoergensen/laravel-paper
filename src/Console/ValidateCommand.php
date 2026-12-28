@@ -13,7 +13,7 @@ use Symfony\Component\Console\Attribute\AsCommand;
 final class ValidateCommand extends PaperCommand
 {
     protected $signature = 'paper:validate
-                            {model?* : Paper model classes, defaults to every model in app/Models}
+                            {model?* : Paper model classes, defaults to every model in paper.model_paths}
                             {--relations : Also report references to records that do not exist}
                             {--json : Print the failures as JSON instead of console output}';
 

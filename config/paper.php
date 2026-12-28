@@ -6,6 +6,21 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Model Paths
+    |--------------------------------------------------------------------------
+    |
+    | The directories the Paper commands search when no model is named, which
+    | is also what "optimize" does on deploy. Use absolute paths to folders
+    | that hold only models. "*" matches any directory name.
+    |
+    */
+
+    'model_paths' => [
+        app_path('Models'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Manifest Cache Store
     |--------------------------------------------------------------------------
     |

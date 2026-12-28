@@ -12,7 +12,7 @@ use Symfony\Component\Console\Attribute\AsCommand;
 #[AsCommand(name: 'paper:warm')]
 final class WarmCommand extends PaperCommand
 {
-    protected $signature = 'paper:warm {model?* : Paper model classes, defaults to every model in app/Models}';
+    protected $signature = 'paper:warm {model?* : Paper model classes, defaults to every model in paper.model_paths}';
 
     protected $description = 'Build the manifest ahead of the first request';
 

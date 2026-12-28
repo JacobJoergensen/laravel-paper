@@ -11,7 +11,7 @@ use Symfony\Component\Console\Attribute\AsCommand;
 #[AsCommand(name: 'paper:clear')]
 final class ClearCommand extends PaperCommand
 {
-    protected $signature = 'paper:clear {model?* : Paper model classes, defaults to every model in app/Models}';
+    protected $signature = 'paper:clear {model?* : Paper model classes, defaults to every model in paper.model_paths}';
 
     protected $description = 'Clear the manifest so the next query rebuilds it from the files';
 

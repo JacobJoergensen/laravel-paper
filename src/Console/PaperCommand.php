@@ -61,17 +61,7 @@ abstract class PaperCommand extends Command
          */
         $named = $this->argument('model');
 
-        if ($named !== []) {
-            return $this->named($named);
-        }
-
-        $discovered = $this->discover();
-
-        if ($discovered === []) {
-            $this->error('No Paper models found in app/Models.');
-        }
-
-        return $discovered;
+        return $named === [] ? $this->discover() : $this->named($named);
     }
 
     /**
@@ -106,21 +96,36 @@ abstract class PaperCommand extends Command
      */
     private function discover(): array
     {
-        $files = app(Filesystem::class);
-        $directory = app_path('Models');
+        /**
+         * @var list<string> $paths
+         */
+        $paths = config('paper.model_paths');
+        $filesystem = app(Filesystem::class);
+        $files = [];
 
-        if (! $files->isDirectory($directory)) {
-            return [];
+        foreach ($paths as $path) {
+            $matched = is_dir($path) ? [$path] : glob($path, GLOB_ONLYDIR);
+            $directories = $matched ?: [];
+
+            if ($directories === []) {
+                $this->error(sprintf('%s in paper.model_paths does not match a directory.', $path));
+
+                return [];
+            }
+
+            foreach ($directories as $directory) {
+                $files = [...$files, ...$filesystem->allFiles($directory)];
+            }
         }
 
         $models = [];
 
-        foreach ($files->allFiles($directory) as $file) {
+        foreach ($files as $file) {
             if ($file->getExtension() !== 'php') {
                 continue;
             }
 
-            $contents = $files->get($file->getPathname());
+            $contents = $file->getContents();
 
             if (preg_match('/^namespace\s+([^;\s]+)\s*;/m', $contents, $matches) !== 1) {
                 continue;
@@ -133,7 +138,11 @@ abstract class PaperCommand extends Command
             }
         }
 
-        return $models;
+        if ($models === []) {
+            $this->error('No Paper models found in paper.model_paths.');
+        }
+
+        return array_values(array_unique($models));
     }
 
     /**
