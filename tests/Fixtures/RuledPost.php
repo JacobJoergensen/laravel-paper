@@ -8,11 +8,13 @@ use Illuminate\Validation\Rules\Enum;
 use JacobJoergensen\LaravelPaper\Attributes\ContentPath;
 use JacobJoergensen\LaravelPaper\Attributes\Rules;
 use JacobJoergensen\LaravelPaper\PaperModel;
+use JacobJoergensen\LaravelPaper\Rules\PaperUniqueRule;
 
-#[ContentPath('tests/content/ruled-posts')]
+#[ContentPath('tests/content/pages')]
 #[Rules([
     'slug' => 'string',
-    'title' => 'required',
+    'title' => ['required', new PaperUniqueRule(RuledPost::class, 'title')],
+    'alias' => new PaperUniqueRule(Page::class, 'slug'),
     'status' => new Enum(PostStatus::class),
     'tags' => ['array'],
     '2024' => 'array',

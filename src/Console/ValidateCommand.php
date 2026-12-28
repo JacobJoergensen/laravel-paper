@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace JacobJoergensen\LaravelPaper\Console;
 
 use Illuminate\Support\Str;
+use JacobJoergensen\LaravelPaper\Cache\PaperManifest;
 use JacobJoergensen\LaravelPaper\Exceptions\PaperException;
 use JacobJoergensen\LaravelPaper\PaperQueryBuilder;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -26,7 +27,16 @@ final class ValidateCommand extends PaperCommand
 
     public function handle(): int
     {
-        $status = parent::handle();
+        $watch = config('paper.watch');
+        config(['paper.watch' => true]);
+        app()->forgetInstance(PaperManifest::class);
+
+        try {
+            $status = parent::handle();
+        } finally {
+            config(['paper.watch' => $watch]);
+            app()->forgetInstance(PaperManifest::class);
+        }
 
         if ($status === self::INVALID) {
             return $status;

@@ -13,6 +13,7 @@
 * Fixed relations on a loaded model reading another content path after `getContentPath` changed
 * Fixed concurrent `save` and `delete` calls leaving an outdated record in the manifest
 * Fixed `delete` dropping the body of a record whose body was not read yet
+* Fixed `paper:validate --relations` checking references against cached records instead of the files on disk
 * Fixed `whereHas`, `withCount` and eager-load constraints on `latestOfMany`, `oldestOfMany` and `ofMany` choosing among filtered records instead of testing the picked one
 * Fixed `all` and `find` ignoring a column list. They now throw `UnsupportedDatabaseQueryException`
 * Fixed a class implementing `PaperModel` without the `Paper` trait passing as a Paper model

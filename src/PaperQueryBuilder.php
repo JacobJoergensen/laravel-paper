@@ -18,6 +18,7 @@ use Illuminate\Database\MultipleRecordsFoundException;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Pagination\Paginator;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\LazyCollection;
@@ -42,6 +43,7 @@ use JacobJoergensen\LaravelPaper\Exceptions\PaperException;
 use JacobJoergensen\LaravelPaper\Relations\BelongsToManyPaper;
 use JacobJoergensen\LaravelPaper\Relations\BelongsToPaper;
 use JacobJoergensen\LaravelPaper\Relations\PaperRelation;
+use JacobJoergensen\LaravelPaper\Rules\PaperUniqueRule;
 use JacobJoergensen\LaravelPaper\StorageAdapters\BestEffortWriter;
 use JacobJoergensen\LaravelPaper\StorageAdapters\DiskAdapter;
 use JacobJoergensen\LaravelPaper\StorageAdapters\LocalAdapter;
@@ -1828,6 +1830,7 @@ final class PaperQueryBuilder
         $reader = BestEffortWriter::of($source->adapter);
         $rules = self::attributeFor($this->modelClass, Rules::class)->rules ?? [];
         $validation = app(ValidationFactory::class);
+        $storage = $source->adapter->cacheKey($source->path);
         $references = [];
 
         if ($relations) {
@@ -1861,10 +1864,31 @@ final class PaperQueryBuilder
                 }
 
                 $data = $source->driver->parse($read['contents']);
-                $validator = $validation->make(['slug' => $slug] + $data, $rules);
 
-                foreach ($validator->errors()->all() as $error) {
-                    $failures[] = ['path' => $info['path'], 'error' => $error];
+                foreach ($rules as $field => $fieldRules) {
+                    foreach (Arr::wrap($fieldRules) as $rule) {
+                        if (! $rule instanceof PaperUniqueRule) {
+                            continue;
+                        }
+
+                        $target = self::sourceFor($rule->model);
+
+                        if ($target->adapter->cacheKey($target->path) === $storage) {
+                            $rule->ignore($slug);
+                        }
+                    }
+
+                    try {
+                        $validator = $validation->make(['slug' => $slug] + $data, [$field => $fieldRules]);
+
+                        foreach ($validator->errors()->all() as $error) {
+                            $failures[] = ['path' => $info['path'], 'error' => $error];
+                        }
+                    } catch (PaperException $e) {
+                        $error = sprintf('Cannot check %s: %s', $field, $e->getMessage());
+                        $failures[] = ['path' => null, 'error' => $error];
+                        unset($rules[$field]);
+                    }
                 }
 
                 $model = $this->hydrate([
