@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Scope;
 use JacobJoergensen\LaravelPaper\Exceptions\UnsupportedScopeException;
 use JacobJoergensen\LaravelPaper\PaperQueryBuilder;
+use JacobJoergensen\LaravelPaper\Relations\HasManyPaper;
 use JacobJoergensen\LaravelPaper\Testing\PaperFake;
 use JacobJoergensen\LaravelPaper\Tests\Fixtures\Post;
 use JacobJoergensen\LaravelPaper\Tests\Fixtures\PublishedScope;
@@ -112,6 +113,37 @@ it('drops the random order a removed global scope contributed', function (): voi
     $slugs = $shuffled::withoutGlobalScope('shuffled')->pluck('slug')->all();
 
     expect($slugs)->toBe(['a', 'b', 'c', 'd', 'e', 'f', 'g']);
+});
+
+it('counts every related record of each parent when a global scope limits the related model', function (): void {
+    $limited = new class extends Post
+    {
+        protected static function booted(): void
+        {
+            self::addGlobalScope('limited', fn (PaperQueryBuilder $query) => $query->limit(2));
+        }
+
+        /**
+         * @return HasManyPaper<self>
+         */
+        public function replies(): HasManyPaper
+        {
+            return $this->hasManyPaper(self::class, 'parent_slug');
+        }
+    };
+
+    PaperFake::fake($limited::class, [
+        'a' => [],
+        'b' => [],
+        'c' => ['parent_slug' => 'a'],
+        'd' => ['parent_slug' => 'a'],
+        'e' => ['parent_slug' => 'a'],
+        'f' => ['parent_slug' => 'b'],
+    ]);
+
+    $counts = $limited::withCount('replies')->pluck('replies_count', 'slug');
+
+    expect($counts->all())->toBe(['a' => 3, 'b' => 1]);
 });
 
 it('rejects a scope written against Eloquent instead of Paper', function (): void {

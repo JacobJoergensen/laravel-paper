@@ -55,7 +55,7 @@ trait Paper
     protected ?string $paperVersion = null;
 
     /**
-     * @var array<string, bool|int>
+     * @var array<string, mixed>
      */
     protected array $paperAggregates = [];
 
@@ -1137,6 +1137,24 @@ trait Paper
     }
 
     /**
+     * @param  array<int|string, string|Closure>|string  $relation
+     * @return PaperQueryBuilder<static>
+     */
+    public static function withSum(array|string $relation, string $column): PaperQueryBuilder
+    {
+        return static::query()->withSum($relation, $column);
+    }
+
+    /**
+     * @param  array<int|string, string|Closure>|string  $relation
+     * @return PaperQueryBuilder<static>
+     */
+    public static function withMax(array|string $relation, string $column): PaperQueryBuilder
+    {
+        return static::query()->withMax($relation, $column);
+    }
+
+    /**
      * @param  array<string, mixed>  $attributes
      */
     public static function create(array $attributes = []): static
@@ -1226,7 +1244,7 @@ trait Paper
     /**
      * @internal
      */
-    public function setPaperAggregate(string $column, bool|int $value): void
+    public function setPaperAggregate(string $column, mixed $value): void
     {
         $this->paperAggregates[$column] = $value;
     }
@@ -1310,7 +1328,9 @@ trait Paper
     public function getAttribute($key): mixed
     {
         if (array_key_exists($key, $this->paperAggregates)) {
-            return $this->paperAggregates[$key];
+            $value = $this->paperAggregates[$key];
+
+            return $value instanceof DateTimeInterface ? clone $value : $value;
         }
 
         if (! array_key_exists($key, $this->attributes)) {
@@ -1355,6 +1375,12 @@ trait Paper
 
         $arrayable = $this->getArrayableItems($this->paperAggregates);
         $visibleAggregates = array_intersect_key($this->paperAggregates, $arrayable);
+
+        foreach ($visibleAggregates as $column => $value) {
+            if ($value instanceof DateTimeInterface) {
+                $visibleAggregates[$column] = $this->serializeDate($value);
+            }
+        }
 
         return [...parent::attributesToArray(), ...$visibleAggregates];
     }

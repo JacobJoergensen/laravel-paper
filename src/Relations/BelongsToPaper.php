@@ -34,7 +34,7 @@ final readonly class BelongsToPaper extends PaperRelation
         return $this->query()->first();
     }
 
-    public function counter(?Closure $constraint): callable
+    public function valueResolver(?string $column, ?Closure $constraint): callable
     {
         $query = PaperQueryBuilder::forModel($this->relatedClass);
 
@@ -42,12 +42,12 @@ final readonly class BelongsToPaper extends PaperRelation
             $constraint($query);
         }
 
-        $existing = $this->existingKeys($query);
+        $related = $this->valuesByRelatedKey($query, $column);
 
-        return function (Model $parent) use ($existing): int {
+        return function (Model $parent) use ($related): array {
             $key = $this->keyOf($parent, $this->foreignKey);
 
-            return $key !== null && isset($existing[$key]) ? 1 : 0;
+            return $key !== null && array_key_exists($key, $related) ? [$related[$key]] : [];
         };
     }
 

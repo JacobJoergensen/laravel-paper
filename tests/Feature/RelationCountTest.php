@@ -77,12 +77,14 @@ it('drops counts when the record is refreshed', function (): void {
     expect($cal->posts_count)->toBeNull();
 });
 
-it('never writes a count into the file when the record is saved', function (): void {
-    $cal = Author::withCount('posts')->where('slug', 'cal')->firstOrFail();
+it('never writes a count or an aggregate into the file when the record is saved', function (): void {
+    $cal = Author::withCount('posts')->withMax('posts', 'title')->where('slug', 'cal')->firstOrFail();
     $cal->name = 'Renamed';
     $cal->save();
 
-    expect(Author::findOrFail('cal')->getAttributes())->not->toHaveKey('posts_count');
+    $saved = Author::findOrFail('cal');
+
+    expect($saved->getAttributes())->not->toHaveKeys(['posts_count', 'posts_max_title']);
 });
 
 it('marks whether a relation has any records with withExists', function (): void {

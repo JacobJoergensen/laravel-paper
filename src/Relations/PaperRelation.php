@@ -45,9 +45,10 @@ abstract readonly class PaperRelation
     abstract public function eagerLoad(Collection $parents, string $relationName, ?Closure $constraint): void;
 
     /**
-     * @return callable(Model): int
+     * @param  ?Closure(PaperQueryBuilder<TRelated>): mixed  $constraint
+     * @return callable(Model): list<mixed>
      */
-    abstract public function counter(?Closure $constraint): callable;
+    abstract public function valueResolver(?string $column, ?Closure $constraint): callable;
 
     /**
      * @param  Collection<int, Model>  $parents
@@ -123,31 +124,32 @@ abstract readonly class PaperRelation
 
     /**
      * @param  PaperQueryBuilder<TRelated>  $query
-     * @return array<int|string, true>
+     * @return array<int|string, mixed>
      */
-    protected function existingKeys(PaperQueryBuilder $query): array
+    protected function valuesByRelatedKey(PaperQueryBuilder $query, ?string $column): array
     {
-        $existing = [];
+        $relatedKey = $this->relatedKeyName();
+        $values = [];
 
-        foreach ($query->pluck($this->relatedKeyName()) as $key) {
+        foreach ($query->columnRows([$relatedKey, $column ?? $relatedKey]) as [$key, $value]) {
             if (is_string($key) || is_int($key)) {
-                $existing[$key] = true;
+                $values[$key] = $value;
             }
         }
 
-        return $existing;
+        return $values;
     }
 
     /**
-     * @param  array<int|string, int>  $counts
-     * @return callable(Model): int
+     * @param  array<int|string, list<mixed>>  $values
+     * @return callable(Model): list<mixed>
      */
-    protected function countByParent(array $counts): callable
+    protected function resolverByParent(array $values): callable
     {
-        return function (Model $parent) use ($counts): int {
+        return function (Model $parent) use ($values): array {
             $key = $this->keyOf($parent, $parent->getKeyName());
 
-            return $key === null ? 0 : ($counts[$key] ?? 0);
+            return $key === null ? [] : ($values[$key] ?? []);
         };
     }
 

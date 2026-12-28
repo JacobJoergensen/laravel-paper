@@ -98,10 +98,10 @@ final readonly class HasOnePaper extends PaperRelation
         return $this->query()->first();
     }
 
-    public function counter(?Closure $constraint): callable
+    public function valueResolver(?string $column, ?Closure $constraint): callable
     {
         if ($this->pickOrder === []) {
-            return $this->hasMany()->counter($constraint);
+            return $this->hasMany()->valueResolver($column, $constraint);
         }
 
         $winners = $this->winners(PaperQueryBuilder::forModel($this->relatedClass));
@@ -112,16 +112,16 @@ final readonly class HasOnePaper extends PaperRelation
             $constraint($query);
         }
 
-        $passing = $this->existingKeys($query);
-        $counts = [];
+        $related = $this->valuesByRelatedKey($query, $column);
+        $values = [];
 
         foreach ($winners as $parentKey => $relatedKey) {
-            if (isset($passing[$relatedKey])) {
-                $counts[$parentKey] = 1;
+            if (array_key_exists($relatedKey, $related)) {
+                $values[$parentKey] = [$related[$relatedKey]];
             }
         }
 
-        return $this->countByParent($counts);
+        return $this->resolverByParent($values);
     }
 
     public function eagerLoad(Collection $parents, string $relationName, ?Closure $constraint): void
@@ -176,18 +176,23 @@ final readonly class HasOnePaper extends PaperRelation
             $candidates($query);
         }
 
-        $query->reorder();
+        $columns = array_keys($this->pickOrder);
 
-        foreach ($this->pickOrder as $column => $direction) {
-            $query->whereNotNull($column)->orderBy($column, $direction);
+        foreach ($columns as $column) {
+            $query->whereNotNull($column);
         }
 
-        $parentKeys = $query->pluck($this->foreignKey)->all();
-        $relatedKeys = $query->pluck($this->relatedKeyName())->all();
+        $rows = collect($query->columnRows([...$columns, $this->foreignKey, $this->relatedKeyName()]));
+
+        foreach (array_reverse($columns, true) as $index => $column) {
+            $descending = $this->pickOrder[$column] === 'desc';
+            $rows = $rows->sortBy(fn (array $row): mixed => $row[$index], SORT_REGULAR, $descending);
+        }
+
         $winners = [];
 
-        foreach ($parentKeys as $index => $parentKey) {
-            $relatedKey = $relatedKeys[$index];
+        foreach ($rows as $row) {
+            [$parentKey, $relatedKey] = array_slice($row, -2);
 
             if (
                 (is_string($parentKey) || is_int($parentKey))

@@ -158,6 +158,14 @@ it('drops a random order with reorder', function (): void {
     expect($slugs)->toBe(['a', 'b', 'c', 'd', 'e', 'f', 'g']);
 });
 
+it('orders records without the column below zero and negative values', function (): void {
+    PaperFake::fake(Post::class, ['none' => [], 'zero' => ['order' => 0], 'minus' => ['order' => -5]]);
+
+    $slugs = Post::orderByDesc('order')->pluck('slug');
+
+    expect($slugs->all())->toBe(['zero', 'minus', 'none']);
+});
+
 it('orders by the column given to reorder instead of earlier orders', function (Closure $reordered, array $expected): void {
     $slugs = $reordered(Post::orderByDesc('title'))->pluck('slug')->all();
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace JacobJoergensen\LaravelPaper;
 
+use BackedEnum;
 use BadMethodCallException;
 use Closure;
 use DateTimeInterface;
@@ -84,9 +85,9 @@ final class PaperQueryBuilder
     private array $scopeWheres = [];
 
     /**
-     * @var array<string, callable(Model): int>
+     * @var array<string, callable(Model): list<mixed>>
      */
-    private array $counters = [];
+    private array $valueResolvers = [];
 
     /**
      * @var array<int, array{column: string, direction: string}>
@@ -115,7 +116,7 @@ final class PaperQueryBuilder
     private array $with = [];
 
     /**
-     * @var array<string, array{relation: string, constraint: ?Closure, exists: bool}>
+     * @var array<string, array{relation: string, constraint: ?Closure, function: 'count'|'exists'|'max'|'sum', column: ?string}>
      */
     private array $aggregates = [];
 
@@ -1578,7 +1579,7 @@ final class PaperQueryBuilder
     {
         $relations = is_string($relations) ? [$relations, ...$more] : $relations;
 
-        return $this->addAggregates($relations, exists: false);
+        return $this->addAggregates($relations, 'count');
     }
 
     /**
@@ -1588,29 +1589,50 @@ final class PaperQueryBuilder
     {
         $relations = is_string($relations) ? [$relations] : $relations;
 
-        return $this->addAggregates($relations, exists: true);
+        return $this->addAggregates($relations, 'exists');
+    }
+
+    /**
+     * @param  array<int|string, string|Closure>|string  $relation
+     */
+    public function withSum(array|string $relation, string $column): static
+    {
+        return $this->addAggregates((array) $relation, 'sum', $column);
+    }
+
+    /**
+     * @param  array<int|string, string|Closure>|string  $relation
+     */
+    public function withMax(array|string $relation, string $column): static
+    {
+        return $this->addAggregates((array) $relation, 'max', $column);
     }
 
     /**
      * @param  array<int|string, string|Closure>  $relations
+     * @param  'count'|'exists'|'max'|'sum'  $function
      */
-    private function addAggregates(array $relations, bool $exists): static
+    private function addAggregates(array $relations, string $function, ?string $column = null): static
     {
-        $suffix = $exists ? 'exists' : 'count';
-        $purpose = $exists ? 'exists check' : 'count';
+        $suffix = preg_replace('/[^[:alnum:]_]/u', '', strtolower($column ?? ''));
 
-        foreach ($this->constrainedRelations($relations, $purpose) as $name => $constraint) {
+        foreach ($this->constrainedRelations($relations, "$function aggregate") as $name => $constraint) {
             $segments = explode(' ', $name);
             $relation = $name;
-            $column = Str::snake($name).'_'.$suffix;
+            $alias = Str::snake("$name $function $suffix");
 
             if (count($segments) === 3 && strtolower($segments[1]) === 'as') {
-                [$relation, , $column] = $segments;
+                [$relation, , $alias] = $segments;
             }
 
             self::relationFor($this->model(), $relation);
 
-            $this->aggregates[$column] = ['relation' => $relation, 'constraint' => $constraint, 'exists' => $exists];
+            $this->aggregates[$alias] = [
+                'relation' => $relation,
+                'constraint' => $constraint,
+                'function' => $function,
+                'column' => $column,
+            ];
         }
 
         return $this;
@@ -2251,23 +2273,41 @@ final class PaperQueryBuilder
      */
     private function columnValues(string $column): array
     {
-        $values = [];
+        return array_column($this->columnRows([$column]), 0);
+    }
 
-        if ($this->columnSafe($column) && ($this->allWheres() === [] || $this->pushDown())) {
+    /**
+     * @internal
+     *
+     * @param  list<string>  $columns
+     * @return list<list<mixed>>
+     */
+    public function columnRows(array $columns): array
+    {
+        $rows = [];
+
+        if (array_all($columns, $this->columnSafe(...)) && ($this->allWheres() === [] || $this->pushDown())) {
             foreach ($this->records() as $record) {
                 if ($this->recordMatches($record)) {
-                    $values[] = $this->recordValue($record, $column);
+                    $rows[] = array_map(fn (string $column): mixed => $this->recordValue($record, $column), $columns);
                 }
             }
 
-            return $values;
+            return $rows;
         }
 
         foreach ($this->matchingModels() as $model) {
-            $values[] = $this->attribute($model, $column);
+            $row = [];
+
+            foreach ($columns as $column) {
+                $value = $this->attribute($model, $column);
+                $row[] = $value instanceof BackedEnum ? $value->value : $value;
+            }
+
+            $rows[] = $row;
         }
 
-        return $values;
+        return $rows;
     }
 
     /**
@@ -2480,7 +2520,11 @@ final class PaperQueryBuilder
     {
         foreach (array_reverse($this->allOrders()) as $order) {
             $models = $models->sortBy(
-                fn (Model $model): mixed => $this->attribute($model, $order['column']),
+                function (Model $model) use ($order): array {
+                    $value = $this->attribute($model, $order['column']);
+
+                    return [$value !== null, $value instanceof BackedEnum ? $value->value : $value];
+                },
                 SORT_REGULAR,
                 $order['direction'] === 'desc'
             );
@@ -2570,9 +2614,13 @@ final class PaperQueryBuilder
 
         foreach (array_reverse($orders) as $order) {
             $records = $records->sortBy(
-                fn (array $record): mixed => $order['column'] === $updatedAt
-                    ? $record['mtime']
-                    : $this->recordValue($record, $order['column']),
+                function (array $record) use ($order, $updatedAt): array {
+                    $value = $order['column'] === $updatedAt
+                        ? $record['mtime']
+                        : $this->recordValue($record, $order['column']);
+
+                    return [$value !== null, $value];
+                },
                 SORT_REGULAR,
                 $order['direction'] === 'desc'
             );
@@ -2738,37 +2786,54 @@ final class PaperQueryBuilder
      */
     public function aggregateRelations(array $models): void
     {
-        foreach ($this->aggregates as $column => $aggregate) {
+        foreach ($this->aggregates as $alias => $aggregate) {
             foreach ($models as $model) {
-                $counter = $this->counterFor($model, $aggregate['relation'], $aggregate['constraint']);
-                $count = $counter($model);
+                $values = $this->relationValues(
+                    $model,
+                    $aggregate['relation'],
+                    $aggregate['column'],
+                    $aggregate['constraint'],
+                );
 
-                $model->setPaperAggregate($column, $aggregate['exists'] ? $count > 0 : $count);
+                $result = match ($aggregate['function']) {
+                    'count' => count($values),
+                    'exists' => $values !== [],
+                    'max' => collect($values)->max(),
+                    'sum' => array_reduce(
+                        $values,
+                        fn (null|float|int $total, mixed $value): null|float|int => is_numeric($value)
+                            ? $total + $value
+                            : $total,
+                    ),
+                };
+
+                $model->setPaperAggregate($alias, $result);
             }
         }
     }
 
     /**
-     * @return callable(Model): int
+     * @return list<mixed>
      */
-    private function counterFor(Model $model, string $relation, ?Closure $constraint): callable
+    private function relationValues(Model $model, string $relation, ?string $column, ?Closure $constraint): array
     {
-        $key = $constraint === null ? 'r:'.$relation : 'c:'.$relation.':'.spl_object_id($constraint);
+        $scope = $constraint === null ? 'r' : 'c'.spl_object_id($constraint);
+        $key = "$scope:$relation:$column";
 
-        if (isset($this->counters[$key])) {
-            return $this->counters[$key];
+        if (! isset($this->valueResolvers[$key])) {
+            if ($constraint !== null) {
+                $message = sprintf(
+                    'The relation constraint for %s sets a limit or offset, which would apply across every parent at once.',
+                    $relation,
+                );
+
+                $constraint = self::withoutLimit($constraint, $message);
+            }
+
+            $this->valueResolvers[$key] = self::relationFor($model, $relation)->valueResolver($column, $constraint);
         }
 
-        if ($constraint !== null) {
-            $message = sprintf(
-                'The relation constraint for %s sets a limit or offset, which would apply across every parent at once.',
-                $relation,
-            );
-
-            $constraint = self::withoutLimit($constraint, $message);
-        }
-
-        return $this->counters[$key] = self::relationFor($model, $relation)->counter($constraint);
+        return $this->valueResolvers[$key]($model);
     }
 
     /**
@@ -3004,9 +3069,9 @@ final class PaperQueryBuilder
                 return false;
             }
 
-            $counter = $this->counterFor($model, $where['relation'] ?? '', $where['constraint'] ?? null);
+            $values = $this->relationValues($model, $where['relation'] ?? '', null, $where['constraint'] ?? null);
 
-            return $this->evaluateCondition($counter($model), $where['operator'] ?? '>=', $where['count'] ?? 1);
+            return $this->evaluateCondition(count($values), $where['operator'] ?? '>=', $where['count'] ?? 1);
         }
 
         $column = $where['column'] ?? '';

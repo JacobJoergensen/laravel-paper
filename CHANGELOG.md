@@ -5,6 +5,7 @@
 * Added support for the `strict` concurrency policy on a `#[Disk]` whose filesystem implements `ConditionalWriteContract`
 * Added `paper.model_paths` to let the `paper:*` commands and `optimize` find models outside `app/Models`
 * Added `#[Rules]` to have `paper:validate` check each file against Laravel validation rules
+* Added `withSum` and `withMax` to total a related column or find its highest value without loading the relation
 * Optimized eager loading a `hasManyPaperByList` relation and `whereAttachedTo` for many slugs
 * Optimized `whereIn` and `whereNotIn` with many string values
 * Optimized `update`, `delete`, `increment`, `decrement` and `destroy` on many records to write the manifest once
@@ -15,9 +16,14 @@
 * Fixed `delete` dropping the body of a record whose body was not read yet
 * Fixed `paper:validate --relations` checking references against cached records instead of the files on disk
 * Fixed `whereHas`, `withCount` and eager-load constraints on `latestOfMany`, `oldestOfMany` and `ofMany` choosing among filtered records instead of testing the picked one
+* Fixed `latestOfMany`, `oldestOfMany` and `ofMany` picking the wrong record when a global scope on the related model uses `inRandomOrder`
+* Fixed `whereHas` and `withCount` applying a global scope's `limit` across every parent
+* Fixed `min`, `max`, `sum`, `avg`, `orderBy` and `ofMany` on a column cast to a backed enum. They now go by the stored value
+* Fixed `orderBy` treating a missing value as equal to 0. It now sorts below every other value
 * Fixed `all` and `find` ignoring a column list. They now throw `UnsupportedDatabaseQueryException`
 * Fixed a class implementing `PaperModel` without the `Paper` trait passing as a Paper model
 * Fixed `saveOrFail`, `updateOrFail`, `deleteOrFail` and `refreshForUpdate` going through a database connection. They now throw `UnsupportedDatabaseQueryException`
+* Removed `counter` from `PaperRelation`. A custom relation implements `valueResolver` instead
 
 ## Version 2.0.0-alpha.2 (2026-12-08)
 * Added `hasOnePaper` for one-to-one relations, picking the lowest slug or a column with `latestOfMany`, `oldestOfMany` and `ofMany`

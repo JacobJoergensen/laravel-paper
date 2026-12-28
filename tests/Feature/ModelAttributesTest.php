@@ -84,7 +84,7 @@ it('throws when resolving the driver of a model that implements PaperModel witho
             return new self;
         }
 
-        public function setPaperAggregate(string $column, bool|int $value): void {}
+        public function setPaperAggregate(string $column, mixed $value): void {}
 
         public function guardPaperSource(): void {}
 

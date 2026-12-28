@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\LazyLoadingViolationException;
 use JacobJoergensen\LaravelPaper\PaperQueryBuilder;
+use JacobJoergensen\LaravelPaper\Relations\HasOnePaper;
 use JacobJoergensen\LaravelPaper\Testing\PaperFake;
 use JacobJoergensen\LaravelPaper\Tests\Fixtures\Author;
 use JacobJoergensen\LaravelPaper\Tests\Fixtures\DatedPost;
@@ -182,6 +183,41 @@ it('picks among the records the ofMany closure allows', function (): void {
     ]);
 
     expect(Author::find('john-doe')->latestPublishedPost?->slug)->toBe('a-published');
+});
+
+it('breaks a tie in ofMany by the next column, in the direction that column asks for', function (): void {
+    PaperFake::fake(Post::class, [
+        'a-early' => ['author_slug' => 'john-doe', 'order' => 2, 'date' => '2024-01-01'],
+        'b-late' => ['author_slug' => 'john-doe', 'order' => 2, 'date' => '2024-03-01'],
+        'c-low' => ['author_slug' => 'john-doe', 'order' => 1, 'date' => '2023-01-01'],
+    ]);
+
+    $relation = Author::find('john-doe')->firstPost()->ofMany(['order' => 'max', 'date' => 'min']);
+
+    expect($relation->getResults()?->slug)->toBe('a-early');
+});
+
+it('picks the newest value when a global scope on the related model shuffles it', function (): void {
+    $shuffled = new class extends Post
+    {
+        protected static function booted(): void
+        {
+            self::addGlobalScope('shuffled', fn (PaperQueryBuilder $query) => $query->inRandomOrder());
+        }
+    };
+
+    $posts = [];
+
+    foreach (range(10, 29) as $day) {
+        $posts["day-$day"] = ['author_slug' => 'john-doe', 'created_at' => "2024-02-$day"];
+    }
+
+    PaperFake::fake($shuffled::class, $posts);
+
+    $relation = new HasOnePaper(Author::find('john-doe'), $shuffled::class, 'author_slug');
+    $newest = $relation->latestOfMany('created_at')->getResults();
+
+    expect($newest?->slug)->toBe('day-29');
 });
 
 it('rejects a limit in the ofMany closure', function (): void {

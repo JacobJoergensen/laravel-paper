@@ -28,7 +28,7 @@ interface PaperModel
     /**
      * @internal
      */
-    public function setPaperAggregate(string $column, bool|int $value): void;
+    public function setPaperAggregate(string $column, mixed $value): void;
 
     /**
      * @internal

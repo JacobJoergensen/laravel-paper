@@ -47,11 +47,16 @@ final readonly class PublishedPosts extends PaperRelation
     }
 
     /**
-     * @return callable(Model): int
+     * @param  ?Closure(PaperQueryBuilder<Post>): mixed  $constraint
+     * @return callable(Model): list<mixed>
      */
-    public function counter(?Closure $constraint): callable
+    public function valueResolver(?string $column, ?Closure $constraint): callable
     {
-        return fn (Model $parent): int => $this->forParent($parent)->query()->count();
+        return function (Model $parent) use ($column): array {
+            $values = $this->forParent($parent)->query()->pluck($column ?? $this->foreignKey);
+
+            return array_values($values->all());
+        };
     }
 
     private function forParent(Model $parent): self

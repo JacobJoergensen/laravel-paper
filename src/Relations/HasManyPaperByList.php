@@ -35,7 +35,7 @@ final readonly class HasManyPaperByList extends PaperRelation
         return $this->query()->get();
     }
 
-    public function counter(?Closure $constraint): callable
+    public function valueResolver(?string $column, ?Closure $constraint): callable
     {
         $query = PaperQueryBuilder::forModel($this->relatedClass);
 
@@ -43,15 +43,15 @@ final readonly class HasManyPaperByList extends PaperRelation
             $constraint($query);
         }
 
-        $counts = [];
+        $values = [];
 
-        foreach ($query->pluck($this->foreignKey) as $list) {
+        foreach ($query->columnRows([$this->foreignKey, $column ?? $this->foreignKey]) as [$list, $value]) {
             foreach ($this->slugList($list) ?? [] as $slug) {
-                $counts[$slug] = ($counts[$slug] ?? 0) + 1;
+                $values[$slug][] = $value;
             }
         }
 
-        return $this->countByParent($counts);
+        return $this->resolverByParent($values);
     }
 
     public function eagerLoad(Collection $parents, string $relationName, ?Closure $constraint): void
