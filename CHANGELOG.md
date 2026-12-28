@@ -1,37 +1,34 @@
 # Changelog
 
 ## Unreleased
-* Added a closure and a column array to `ofMany` to limit which records it picks from
-* Added support for the `strict` concurrency policy on a `#[Disk]` whose filesystem implements `ConditionalWriteContract`
-* Added `paper.model_paths` to let the `paper:*` commands and `optimize` find models outside `app/Models`
-* Added `#[Rules]` to have `paper:validate` check each file against Laravel validation rules
-* Added `withSum` and `withMax` to total a related column or find its highest value without loading the relation
 * Added `findOrFail` on queries
+* Added `withSum` and `withMax` to total a related column or find its highest value without loading the relation
+* Added a closure and a column array to `ofMany` to limit which records it picks from
+* Added `#[Rules]` to have `paper:validate` check each file against Laravel validation rules
+* Added `paper.model_paths` to let the `paper:*` commands and `optimize` find models outside `app/Models`
+* Added support for the `strict` concurrency policy on a `#[Disk]` whose filesystem implements `ConditionalWriteContract`
 * Improved `where`, `whereIn`, `whereBetween` and their variants to accept enums and dates
-* Optimized eager loading a `hasManyPaperByList` relation and `whereAttachedTo` for many slugs
-* Optimized `whereIn` and `whereNotIn` with many string values
-* Optimized `update`, `delete`, `increment`, `decrement` and `destroy` on many records to write the manifest once
+* Optimized `whereIn`, `whereNotIn`, `whereAttachedTo` and eager loading of `hasManyPaperByList` relations with many string values
 * Optimized `exists` on a filtered query to stop at the first match
+* Optimized `update`, `delete`, `increment`, `decrement` and `destroy` on many records to write the manifest once
 * Fixed `whereIn`, `whereLike` and `whereBetween` called on the model not accepting `$not`
-* Fixed relations on a loaded model reading another content path after `getContentPath` changed
-* Fixed concurrent `save` and `delete` calls leaving an outdated record in the manifest
-* Fixed `delete` dropping the body of a record whose body was not read yet
-* Fixed `paper:validate --relations` checking references against cached records instead of the files on disk
-* Fixed `whereHas`, `withCount` and eager-load constraints on `latestOfMany`, `oldestOfMany` and `ofMany` choosing among filtered records instead of testing the picked one
-* Fixed `latestOfMany`, `oldestOfMany` and `ofMany` picking the wrong record when a global scope on the related model uses `inRandomOrder`
-* Fixed `whereHas` and `withCount` applying a global scope's `limit` across every parent
-* Fixed `min`, `max`, `sum`, `avg`, `orderBy` and `ofMany` on a column cast to a backed enum. They now go by the stored value
+* Fixed queries on a column cast to a backed enum. Filters, `orderBy`, `ofMany` and aggregates now go by the stored value
+* Fixed `where`, `whereIn` and `whereBetween` returning the wrong records on a column cast to a date
+* Fixed `whereLike`, `whereRegexp` and their negated variants skipping numbers
+* Fixed `orderBy`, `min`, `max` and `ofMany` sorting uppercase before lowercase and `chapter-10` before `chapter-2`
 * Fixed `orderBy` treating a missing value as equal to 0. It now sorts below every other value
 * Fixed `all` and `find` ignoring a column list. They now throw `UnsupportedDatabaseQueryException`
-* Fixed a class implementing `PaperModel` without the `Paper` trait passing as a Paper model
-* Fixed `saveOrFail`, `updateOrFail`, `deleteOrFail` and `refreshForUpdate` going through a database connection. They now throw `UnsupportedDatabaseQueryException`
-* Fixed `where`, `whereIn` and `whereBetween` returning the wrong records on a column cast to a backed enum or a date
-* Fixed `whereLike`, `whereRegexp` and their negated variants skipping numbers
-* Fixed `orderBy` sorting uppercase before lowercase and mixing up text with numbers in it. `chapter-2` now comes before `chapter-10`
-* Fixed `min`, `max` and `ofMany` comparing text by its bytes. They now follow the same order as `orderBy`
-* Fixed queued jobs failing when they hold a Paper model or collection
+* Fixed constraints on `latestOfMany`, `oldestOfMany` and `ofMany` choosing another record instead of testing the picked one
+* Fixed `latestOfMany`, `oldestOfMany` and `ofMany` picking the wrong record when a global scope on the related model uses `inRandomOrder`
+* Fixed `whereHas` and `withCount` applying a global scope's `limit` across every parent
+* Fixed relations on a loaded model reading another content path after `getContentPath` changed
 * Fixed `create` throwing when a `creating` listener sets the slug
-* Fixed a saved record disappearing from queries when the disk could not report its modification time
+* Fixed concurrent `save` and `delete` calls leaving an outdated record in the manifest
+* Fixed `delete` dropping the body of a record whose body was not read yet
+* Fixed `saveOrFail`, `updateOrFail`, `deleteOrFail` and `refreshForUpdate` going through a database connection. They now throw `UnsupportedDatabaseQueryException`
+* Fixed queued jobs failing when they hold a Paper model or collection
+* Fixed a class implementing `PaperModel` without the `Paper` trait passing as a Paper model
+* Fixed `paper:validate --relations` checking references against cached records instead of the files on disk
 * Fixed a record showing up twice on Windows and macOS after its file was renamed to another case outside the app
 * Fixed an unquoted YAML date in UTC, like `2024-01-15T10:30:00Z`, losing its timezone
 * Removed `counter` from `PaperRelation`. A custom relation implements `valueResolver` instead
