@@ -1492,7 +1492,7 @@ trait Paper
 
     private static function paperWriter(StorageAdapterContract $adapter): ConditionalWriteContract
     {
-        $atomic = $adapter instanceof ConditionalWriteContract;
+        $atomic = $adapter->conditionalWriter() !== null;
 
         if (! $atomic && self::paperConcurrency() === ConcurrencyPolicy::Strict) {
             throw UnsupportedConcurrencyException::forAdapter($adapter::class);

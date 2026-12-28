@@ -9,6 +9,7 @@ use JacobJoergensen\LaravelPaper\Exceptions\StaleRecordException;
 use JacobJoergensen\LaravelPaper\Exceptions\UnsupportedConcurrencyException;
 use JacobJoergensen\LaravelPaper\PaperQueryBuilder;
 use JacobJoergensen\LaravelPaper\Tests\Fixtures\Article;
+use JacobJoergensen\LaravelPaper\Tests\Fixtures\ConditionalDisk;
 use JacobJoergensen\LaravelPaper\Tests\Fixtures\CountingAdapter;
 use JacobJoergensen\LaravelPaper\Tests\Fixtures\Post;
 
@@ -212,6 +213,42 @@ it('refuses non-atomic storage under the strict policy', function (ConcurrencyPo
     'by name' => 'strict',
     'as an enum' => ConcurrencyPolicy::Strict,
 ]);
+
+it('refuses a stale write under the strict policy on a disk with conditional writes', function (): void {
+    config(['paper.concurrency' => 'strict']);
+
+    Storage::fake('paper');
+    $disk = ConditionalDisk::from(Storage::disk('paper'));
+    Storage::set('paper', $disk);
+    $disk->put('articles/one.md', "---\ntitle: One\n---\n");
+
+    $first = Article::find('one');
+    $second = Article::find('one');
+
+    $first->title = 'Winner';
+
+    expect($first->save())->toBeTrue();
+
+    $second->title = 'Loser';
+    $second->save();
+})->throws(StaleRecordException::class);
+
+it('saves a record cached before its disk got conditional writes', function (): void {
+    Storage::fake('paper');
+    $disk = Storage::disk('paper');
+    $disk->put('articles/one.md', "---\ntitle: One\n---\n");
+    touch($disk->path('articles/one.md'), 1_700_000_000);
+
+    Article::all();
+
+    Storage::set('paper', ConditionalDisk::from($disk));
+    Article::resetPaperState();
+
+    $article = Article::find('one');
+    $article->title = 'Changed';
+
+    expect($article->save())->toBeTrue();
+});
 
 it('rejects a concurrency policy it does not know', function (mixed $policy, string $named): void {
     config(['paper.concurrency' => $policy]);

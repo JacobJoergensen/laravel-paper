@@ -2,6 +2,7 @@
 
 ## Unreleased
 * Added a closure and a column array to `ofMany` to limit which records it picks from
+* Added support for the `strict` concurrency policy on a `#[Disk]` whose filesystem implements `ConditionalWriteContract`
 * Optimized eager loading a `hasManyPaperByList` relation and `whereAttachedTo` for many slugs
 * Optimized `whereIn` and `whereNotIn` with many string values
 * Optimized `update`, `delete`, `increment`, `decrement` and `destroy` on many records to write the manifest once

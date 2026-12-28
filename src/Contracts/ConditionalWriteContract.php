@@ -6,9 +6,6 @@ namespace JacobJoergensen\LaravelPaper\Contracts;
 
 use JacobJoergensen\LaravelPaper\StorageAdapters\ConditionalWriteResult;
 
-/**
- * @internal
- */
 interface ConditionalWriteContract
 {
     /**

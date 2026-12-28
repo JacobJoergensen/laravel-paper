@@ -105,6 +105,11 @@ final class CountingAdapter implements ConditionalWriteContract, StorageAdapterC
         return $this->adapter->deleteIf($path, $version);
     }
 
+    public function conditionalWriter(): ConditionalWriteContract
+    {
+        return $this;
+    }
+
     public function cacheKey(string $path): string
     {
         return $this->adapter->cacheKey($path);

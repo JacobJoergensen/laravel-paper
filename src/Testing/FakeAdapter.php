@@ -103,6 +103,11 @@ final class FakeAdapter implements ConditionalWriteContract, StorageAdapterContr
         return $this->writer->deleteIf($path, $version);
     }
 
+    public function conditionalWriter(): ConditionalWriteContract
+    {
+        return $this;
+    }
+
     public function cacheKey(string $path): string
     {
         return 'fake:'.$this->id.':'.$path;

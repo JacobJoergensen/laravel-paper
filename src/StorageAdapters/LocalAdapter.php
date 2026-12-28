@@ -201,6 +201,11 @@ final readonly class LocalAdapter implements ConditionalWriteContract, StorageAd
         return $mtime === false ? null : $mtime;
     }
 
+    public function conditionalWriter(): ConditionalWriteContract
+    {
+        return $this;
+    }
+
     public function cacheKey(string $path): string
     {
         return $path;

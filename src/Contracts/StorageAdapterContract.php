@@ -19,6 +19,8 @@ interface StorageAdapterContract
 
     public function lastModified(string $path): ?int;
 
+    public function conditionalWriter(): ?ConditionalWriteContract;
+
     public function cacheKey(string $path): string;
 
     public function ensureDirectoryExists(string $path): void;

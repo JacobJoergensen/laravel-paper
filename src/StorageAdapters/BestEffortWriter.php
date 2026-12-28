@@ -15,7 +15,7 @@ final readonly class BestEffortWriter implements ConditionalWriteContract
 
     public static function of(StorageAdapterContract $adapter): ConditionalWriteContract
     {
-        return $adapter instanceof ConditionalWriteContract ? $adapter : new self($adapter);
+        return $adapter->conditionalWriter() ?? new self($adapter);
     }
 
     /**

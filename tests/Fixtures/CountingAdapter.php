@@ -101,6 +101,11 @@ final class CountingAdapter implements StorageAdapterContract
         return $this->files[$path]['mtime'] ?? null;
     }
 
+    public function conditionalWriter(): null
+    {
+        return null;
+    }
+
     public function cacheKey(string $path): string
     {
         return 'counting:'.$path;

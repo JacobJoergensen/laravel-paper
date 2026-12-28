@@ -6,6 +6,7 @@ namespace JacobJoergensen\LaravelPaper\StorageAdapters;
 
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Filesystem\FilesystemAdapter;
+use JacobJoergensen\LaravelPaper\Contracts\ConditionalWriteContract;
 use JacobJoergensen\LaravelPaper\Contracts\StorageAdapterContract;
 use League\Flysystem\FileAttributes;
 use League\Flysystem\FilesystemException;
@@ -64,9 +65,16 @@ final readonly class DiskAdapter implements StorageAdapterContract
         }
     }
 
+    public function conditionalWriter(): ?ConditionalWriteContract
+    {
+        return $this->disk instanceof ConditionalWriteContract ? $this->disk : null;
+    }
+
     public function cacheKey(string $path): string
     {
-        return 'disk:'.$this->name.':'.$path;
+        $type = $this->conditionalWriter() === null ? 'disk' : 'conditional-disk';
+
+        return $type.':'.$this->name.':'.$path;
     }
 
     public function ensureDirectoryExists(string $path): void
