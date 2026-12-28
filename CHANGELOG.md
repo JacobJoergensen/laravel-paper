@@ -4,6 +4,7 @@
 * Added a closure and a column array to `ofMany` to limit which records it picks from
 * Added support for the `strict` concurrency policy on a `#[Disk]` whose filesystem implements `ConditionalWriteContract`
 * Added `paper.model_paths` to let the `paper:*` commands and `optimize` find models outside `app/Models`
+* Added `#[Rules]` to have `paper:validate` check each file against Laravel validation rules
 * Optimized eager loading a `hasManyPaperByList` relation and `whereAttachedTo` for many slugs
 * Optimized `whereIn` and `whereNotIn` with many string values
 * Optimized `update`, `delete`, `increment`, `decrement` and `destroy` on many records to write the manifest once
@@ -11,6 +12,7 @@
 * Fixed `whereIn`, `whereLike` and `whereBetween` called on the model not accepting `$not`
 * Fixed relations on a loaded model reading another content path after `getContentPath` changed
 * Fixed concurrent `save` and `delete` calls leaving an outdated record in the manifest
+* Fixed `delete` dropping the body of a record whose body was not read yet
 * Fixed `whereHas`, `withCount` and eager-load constraints on `latestOfMany`, `oldestOfMany` and `ofMany` choosing among filtered records instead of testing the picked one
 * Fixed `all` and `find` ignoring a column list. They now throw `UnsupportedDatabaseQueryException`
 * Fixed a class implementing `PaperModel` without the `Paper` trait passing as a Paper model

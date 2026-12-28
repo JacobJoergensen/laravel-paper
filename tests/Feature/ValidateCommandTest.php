@@ -9,6 +9,7 @@ use JacobJoergensen\LaravelPaper\Tests\Fixtures\Author;
 use JacobJoergensen\LaravelPaper\Tests\Fixtures\BrokenModel;
 use JacobJoergensen\LaravelPaper\Tests\Fixtures\DiskDoc;
 use JacobJoergensen\LaravelPaper\Tests\Fixtures\Post;
+use JacobJoergensen\LaravelPaper\Tests\Fixtures\RuledPost;
 use JacobJoergensen\LaravelPaper\Tests\Fixtures\Topic;
 
 it('reports every malformed file and fails, catching both parse and cast errors', function (): void {
@@ -98,6 +99,39 @@ it('ignores references to missing records without --relations', function (): voi
 
     $this->artisan('paper:validate', ['model' => [Post::class]])
         ->assertSuccessful();
+});
+
+it('reports every model rule a file breaks', function (): void {
+    PaperFake::fake(RuledPost::class, ['broken' => ['status' => 'unknown', 'tags' => 'news']]);
+
+    $this->artisan('paper:validate', ['model' => [RuledPost::class]])
+        ->assertFailed()
+        ->expectsOutputToContain('broken.md: The title field is required.')
+        ->expectsOutputToContain('broken.md: The selected status is invalid.')
+        ->expectsOutputToContain('broken.md: The tags field must be an array.');
+});
+
+it('accepts a list in a field with an array cast', function (): void {
+    PaperFake::fake(RuledPost::class, ['tagged' => ['title' => 'Tagged', 'tags' => ['news']]]);
+
+    $this->artisan('paper:validate', ['model' => [RuledPost::class]])
+        ->assertSuccessful();
+});
+
+it('checks a numeric slug as text', function (): void {
+    PaperFake::fake(RuledPost::class, ['2026' => ['title' => 'Year in review']]);
+
+    $this->artisan('paper:validate', ['model' => [RuledPost::class]])
+        ->assertSuccessful();
+});
+
+it('checks a field whose name is a number', function (): void {
+    $path = PaperQueryBuilder::sourceFor(RuledPost::class)->path;
+    PaperFake::fake(RuledPost::class)->seed("$path/yearly.md", "---\ntitle: Yearly\n2024: none\n---\n", 1_000);
+
+    $this->artisan('paper:validate', ['model' => [RuledPost::class]])
+        ->assertFailed()
+        ->expectsOutputToContain('yearly.md: The 2024 field must be an array.');
 });
 
 it('fails on a file that is never read because another claims its slug', function (): void {

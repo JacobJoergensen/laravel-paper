@@ -75,7 +75,9 @@ it('reports a single record in the singular', function (string $command, string 
 ]);
 
 it('covers the models in every directory a model path matches when none are named', function (): void {
-    config(['paper.model_paths' => [dirname(__DIR__).'/Fixtures/Discovery*/Models']]);
+    File::ensureDirectoryExists(base_path('modules/Blog/Models'));
+    File::copyDirectory(dirname(__DIR__).'/Fixtures/DiscoveryApp/Models', base_path('modules/Shop/Models'));
+    config(['paper.model_paths' => [base_path('modules/*/Models')]]);
 
     $this->artisan('paper:clear')
         ->assertSuccessful()

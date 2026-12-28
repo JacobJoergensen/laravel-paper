@@ -58,6 +58,13 @@ it('keeps an untouched body in the file when the slug changes', function (): voi
     expect(Post::find('c')->content)->toBe('Alpha body');
 });
 
+it('keeps an untouched body on a deleted model', function (): void {
+    $post = Post::find('a');
+    $post->delete();
+
+    expect($post->content)->toBe('Alpha body');
+});
+
 it('filters on the body', function (): void {
     $matched = Post::whereLike('content', '%Alpha%')->get();
 

@@ -1804,6 +1804,8 @@ trait Paper
         $slug = $this->storedSlug();
         $filepath = $this->filePathFor($slug, $source);
 
+        $this->loadPaperBody();
+
         $result = self::paperWriter($source->adapter)->deleteIf($filepath, $this->writeVersion());
 
         match ($result->status) {

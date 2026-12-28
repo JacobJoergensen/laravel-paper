@@ -10,6 +10,7 @@ use DateTimeInterface;
 use Generator;
 use Illuminate\Contracts\Filesystem\Factory as StorageFactory;
 use Illuminate\Contracts\Support\Arrayable;
+use Illuminate\Contracts\Validation\Factory as ValidationFactory;
 use Illuminate\Database\Eloquent\Attributes\Scope as ScopeAttribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -25,6 +26,7 @@ use InvalidArgumentException;
 use JacobJoergensen\LaravelPaper\Attributes\ContentPath;
 use JacobJoergensen\LaravelPaper\Attributes\Disk;
 use JacobJoergensen\LaravelPaper\Attributes\Driver;
+use JacobJoergensen\LaravelPaper\Attributes\Rules;
 use JacobJoergensen\LaravelPaper\Attributes\Timestamps;
 use JacobJoergensen\LaravelPaper\Cache\PaperManifest;
 use JacobJoergensen\LaravelPaper\Contracts\DriverContract;
@@ -1824,6 +1826,8 @@ final class PaperQueryBuilder
         $files = $this->manifest->index($source, $listing);
         $failures = $this->ignoredFiles($listing, $files);
         $reader = BestEffortWriter::of($source->adapter);
+        $rules = self::attributeFor($this->modelClass, Rules::class)->rules ?? [];
+        $validation = app(ValidationFactory::class);
         $references = [];
 
         if ($relations) {
@@ -1847,6 +1851,8 @@ final class PaperQueryBuilder
         }
 
         foreach ($files as $slug => $info) {
+            $slug = (string) $slug;
+
             try {
                 $read = $reader->readVersioned($info['path']);
 
@@ -1854,11 +1860,18 @@ final class PaperQueryBuilder
                     throw FileParseException::unreadable($info['path']);
                 }
 
+                $data = $source->driver->parse($read['contents']);
+                $validator = $validation->make(['slug' => $slug] + $data, $rules);
+
+                foreach ($validator->errors()->all() as $error) {
+                    $failures[] = ['path' => $info['path'], 'error' => $error];
+                }
+
                 $model = $this->hydrate([
                     'slug' => $slug,
                     'mtime' => $info['mtime'],
                     'ext' => $info['ext'],
-                    'data' => $source->driver->parse($read['contents']),
+                    'data' => $data,
                     'version' => $read['version'],
                 ]);
                 $model->toArray();
