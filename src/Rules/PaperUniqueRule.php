@@ -20,7 +20,7 @@ final class PaperUniqueRule implements ValidationRule
      * @param  class-string<PaperModel>  $model
      */
     public function __construct(
-        public readonly string $model,
+        private readonly string $model,
         private readonly string $column,
     ) {}
 

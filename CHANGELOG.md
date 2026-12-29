@@ -4,7 +4,6 @@
 * Added `findOrFail` on queries
 * Added `withSum` and `withMax` to total a related column or find its highest value without loading the relation
 * Added a closure and a column array to `ofMany` to limit which records it picks from
-* Added `#[Rules]` to have `paper:validate` check each file against Laravel validation rules
 * Added `paper.model_paths` to let the `paper:*` commands and `optimize` find models outside `app/Models`
 * Added support for the `strict` concurrency policy on a `#[Disk]` whose filesystem implements `ConditionalWriteContract`
 * Improved `where`, `whereIn`, `whereBetween` and their variants to accept enums and dates

@@ -11,7 +11,6 @@ use DateTimeInterface;
 use Generator;
 use Illuminate\Contracts\Filesystem\Factory as StorageFactory;
 use Illuminate\Contracts\Support\Arrayable;
-use Illuminate\Contracts\Validation\Factory as ValidationFactory;
 use Illuminate\Database\Eloquent\Attributes\Scope as ScopeAttribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -19,7 +18,6 @@ use Illuminate\Database\MultipleRecordsFoundException;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Pagination\Paginator;
-use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\LazyCollection;
@@ -28,7 +26,6 @@ use InvalidArgumentException;
 use JacobJoergensen\LaravelPaper\Attributes\ContentPath;
 use JacobJoergensen\LaravelPaper\Attributes\Disk;
 use JacobJoergensen\LaravelPaper\Attributes\Driver;
-use JacobJoergensen\LaravelPaper\Attributes\Rules;
 use JacobJoergensen\LaravelPaper\Attributes\Timestamps;
 use JacobJoergensen\LaravelPaper\Cache\PaperManifest;
 use JacobJoergensen\LaravelPaper\Contracts\DriverContract;
@@ -44,7 +41,6 @@ use JacobJoergensen\LaravelPaper\Exceptions\PaperException;
 use JacobJoergensen\LaravelPaper\Relations\BelongsToManyPaper;
 use JacobJoergensen\LaravelPaper\Relations\BelongsToPaper;
 use JacobJoergensen\LaravelPaper\Relations\PaperRelation;
-use JacobJoergensen\LaravelPaper\Rules\PaperUniqueRule;
 use JacobJoergensen\LaravelPaper\StorageAdapters\BestEffortWriter;
 use JacobJoergensen\LaravelPaper\StorageAdapters\DiskAdapter;
 use JacobJoergensen\LaravelPaper\StorageAdapters\LocalAdapter;
@@ -1902,9 +1898,6 @@ final class PaperQueryBuilder
         $files = $this->manifest->index($source, $listing);
         $failures = $this->ignoredFiles($listing, $files);
         $reader = BestEffortWriter::of($source->adapter);
-        $rules = self::attributeFor($this->modelClass, Rules::class)->rules ?? [];
-        $validation = app(ValidationFactory::class);
-        $storage = $source->adapter->cacheKey($source->path);
         $references = [];
 
         if ($relations) {
@@ -1937,39 +1930,11 @@ final class PaperQueryBuilder
                     throw FileParseException::unreadable($info['path']);
                 }
 
-                $data = $source->driver->parse($read['contents']);
-
-                foreach ($rules as $field => $fieldRules) {
-                    foreach (Arr::wrap($fieldRules) as $rule) {
-                        if (! $rule instanceof PaperUniqueRule) {
-                            continue;
-                        }
-
-                        $target = self::sourceFor($rule->model);
-
-                        if ($target->adapter->cacheKey($target->path) === $storage) {
-                            $rule->ignore($slug);
-                        }
-                    }
-
-                    try {
-                        $validator = $validation->make(['slug' => $slug] + $data, [$field => $fieldRules]);
-
-                        foreach ($validator->errors()->all() as $error) {
-                            $failures[] = ['path' => $info['path'], 'error' => $error];
-                        }
-                    } catch (PaperException $e) {
-                        $error = sprintf('Cannot check %s: %s', $field, $e->getMessage());
-                        $failures[] = ['path' => null, 'error' => $error];
-                        unset($rules[$field]);
-                    }
-                }
-
                 $model = $this->hydrate([
                     'slug' => $slug,
                     'mtime' => $info['mtime'],
                     'ext' => $info['ext'],
-                    'data' => $data,
+                    'data' => $source->driver->parse($read['contents']),
                     'version' => $read['version'],
                 ]);
                 $model->toArray();

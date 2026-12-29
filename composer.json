@@ -28,7 +28,6 @@
         "illuminate/pagination": "^12.3|^13.0",
         "illuminate/support": "^12.3|^13.0",
         "illuminate/translation": "^12.3|^13.0",
-        "illuminate/validation": "^12.3|^13.0",
         "symfony/yaml": "^7.4.24|^8.1.12"
     },
     "require-dev": {

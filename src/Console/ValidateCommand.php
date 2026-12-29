@@ -18,7 +18,7 @@ final class ValidateCommand extends PaperCommand
                             {--relations : Also report references to records that do not exist}
                             {--json : Print the failures as JSON instead of console output}';
 
-    protected $description = 'Check that every content file is read, parses, hydrates, and passes the rules of its model';
+    protected $description = 'Check that every content file is read, parses, and hydrates';
 
     /**
      * @var list<array{model: string, path: string|null, error: string}>
