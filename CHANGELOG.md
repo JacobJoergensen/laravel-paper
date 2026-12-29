@@ -14,9 +14,10 @@
 * Fixed queries on a column cast to a backed enum. Filters, `orderBy`, `ofMany` and aggregates now go by the stored value
 * Fixed `where`, `whereIn` and `whereBetween` returning the wrong records on a column cast to a date
 * Fixed `whereLike`, `whereRegexp` and their negated variants skipping numbers
+* Fixed `where` with `like` or `not like` matching nothing when the pattern is a number
 * Fixed `orderBy`, `min`, `max` and `ofMany` sorting uppercase before lowercase and `chapter-10` before `chapter-2`
 * Fixed `orderBy` treating a missing value as equal to 0. It now sorts below every other value
-* Fixed `all` and `find` ignoring a column list. They now throw `UnsupportedDatabaseQueryException`
+* Fixed `all`, `find` and `get` ignoring a column list. They now throw `UnsupportedDatabaseQueryException`
 * Fixed constraints on `latestOfMany`, `oldestOfMany` and `ofMany` choosing another record instead of testing the picked one
 * Fixed `latestOfMany`, `oldestOfMany` and `ofMany` picking the wrong record when a global scope on the related model uses `inRandomOrder`
 * Fixed `whereHas` and `withCount` applying a global scope's `limit` across every parent

@@ -312,7 +312,8 @@ it('rejects a column list instead of loading every column anyway', function (): 
     $message = 'cannot load a subset of columns';
 
     expect(fn () => Post::all(['title']))->toThrow($unsupported, $message)
-        ->and(fn () => Post::find('hello-world', ['title']))->toThrow($unsupported, $message);
+        ->and(fn () => Post::find('hello-world', ['title']))->toThrow($unsupported, $message)
+        ->and(fn () => Post::get(['title']))->toThrow($unsupported, $message);
 });
 
 it('refuses the Eloquent methods that need a database transaction or lock', function (): void {
@@ -505,6 +506,13 @@ it('matches a number against a like pattern by its digits', function (): void {
     expect($slugs(Post::whereLike('title', '20%')))->toBe(['year'])
         ->and($slugs(Post::where('title', 'like', '20%')))->toBe(['year'])
         ->and($slugs(Post::whereNotLike('title', '%2025')))->toBe(['year']);
+});
+
+it('accepts a number as the like pattern', function (): void {
+    PaperFake::fake(Post::class, ['year' => ['title' => 2024], 'text' => ['title' => '2025']]);
+
+    expect(Post::where('title', 'like', 2024)->pluck('slug')->all())->toBe(['year'])
+        ->and(Post::where('title', 'not like', 2024)->pluck('slug')->all())->toBe(['text']);
 });
 
 it('filters with the not like operator', function (): void {

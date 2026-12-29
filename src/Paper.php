@@ -897,11 +897,12 @@ trait Paper
     }
 
     /**
+     * @param  array<int, string>|string  $columns
      * @return Collection<int, static>
      */
-    public static function get(): Collection
+    public static function get(array|string $columns = ['*']): Collection
     {
-        return static::query()->get();
+        return static::query()->get($columns);
     }
 
     public static function first(): ?static

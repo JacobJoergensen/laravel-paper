@@ -38,6 +38,7 @@ use JacobJoergensen\LaravelPaper\Exceptions\FileParseException;
 use JacobJoergensen\LaravelPaper\Exceptions\InvalidModelException;
 use JacobJoergensen\LaravelPaper\Exceptions\InvalidSlugException;
 use JacobJoergensen\LaravelPaper\Exceptions\PaperException;
+use JacobJoergensen\LaravelPaper\Exceptions\UnsupportedDatabaseQueryException;
 use JacobJoergensen\LaravelPaper\Relations\BelongsToManyPaper;
 use JacobJoergensen\LaravelPaper\Relations\BelongsToPaper;
 use JacobJoergensen\LaravelPaper\Relations\PaperRelation;
@@ -2149,10 +2150,15 @@ final class PaperQueryBuilder
     }
 
     /**
+     * @param  array<int, string>|string  $columns
      * @return Collection<int, TModel>
      */
-    public function get(): Collection
+    public function get(array|string $columns = ['*']): Collection
     {
+        if ((array) $columns !== ['*']) {
+            throw UnsupportedDatabaseQueryException::forColumns($this->modelClass);
+        }
+
         $models = $this->getModels();
 
         $this->loadResults($models->all());
@@ -3275,6 +3281,10 @@ final class PaperQueryBuilder
 
         if ($expected instanceof DateTimeInterface && ! $actual instanceof DateTimeInterface) {
             $expected = $expected->format('Y-m-d H:i:s');
+        }
+
+        if (in_array($operator, ['like', 'not like'], true) && (is_int($expected) || is_float($expected))) {
+            $expected = (string) $expected;
         }
 
         $bothPresent = $actual !== null && $expected !== null;
