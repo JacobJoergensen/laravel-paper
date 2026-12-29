@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+
+## Version 2.0.0-alpha.3 (2026-12-29)
 * Added `findOrFail` on queries
 * Added `withSum` and `withMax` to total a related column or find its highest value without loading the relation
 * Added a closure and a column array to `ofMany` to limit which records it picks from
