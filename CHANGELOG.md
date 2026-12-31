@@ -2,6 +2,7 @@
 
 ## Unreleased
 * Changed `paginate` and `simplePaginate` to take their arguments in the same order as Laravel. The page is now the fourth argument
+* Changed query methods to use Laravel's parameter names, like `callback` on `whereHas` and `id` on `find`
 * Fixed `when` and `unless` treating a closure condition as always true
 * Fixed route model binding ignoring a model's own `resolveRouteBindingQuery`
 * Fixed `loadMorph` and `loadMorphCount` on a `PaperCollection` throwing
@@ -10,6 +11,10 @@
 * Fixed a deprecation notice on PHP 8.6 when a closure is used as a global scope
 * Fixed a custom driver writing the slug into the file
 * Fixed a model's `$collectionClass` being ignored
+* Fixed `first`, `firstOrFail`, `sole`, `findMany` and `find` on a query ignoring a column list
+* Fixed `find` on a query throwing for a null slug
+* Fixed `whereNull` ignoring its `not` argument
+* Fixed `PAPER_WATCH` turning the watcher off when set to `1`, `on` or `yes`
 
 ## Version 2.0.0-alpha.3 (2026-12-29)
 * Added `findOrFail` on queries

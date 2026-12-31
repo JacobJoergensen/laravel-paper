@@ -67,7 +67,9 @@ it('finds many posts from a collection of slugs, skipping null', function (): vo
 
 it('finds nothing for a null slug, like Eloquent', function (): void {
     expect(Post::find(null))->toBeNull()
-        ->and(fn (): Post => Post::findOrFail(null))->toThrow(ModelNotFoundException::class);
+        ->and(Post::query()->find(null))->toBeNull()
+        ->and(fn (): Post => Post::findOrFail(null))->toThrow(ModelNotFoundException::class)
+        ->and(fn (): Post => Post::query()->findOrFail(null))->toThrow(ModelNotFoundException::class);
 });
 
 it('resolves slugs case-sensitively, so find and where agree', function (): void {
@@ -82,8 +84,8 @@ it('keeps an or condition next to a slug filter', function (): void {
     expect($slugs->all())->toBe(['hello-world', 'second-post']);
 });
 
-it('finds a file added outside the app on the next request when watching', function (): void {
-    config(['paper.watch' => true]);
+it('finds a file added outside the app on the next request when watching', function (bool|string $watch): void {
+    config(['paper.watch' => $watch]);
     $this->app->forgetInstance(PaperManifest::class);
 
     $path = base_path('tests/content/posts/added-outside.md');
@@ -102,7 +104,7 @@ it('finds a file added outside the app on the next request when watching', funct
     } finally {
         File::delete($path);
     }
-});
+})->with([true, '1', 'on']);
 
 it('excludes null fields from comparison operators', function (): void {
     expect(Post::where('author_slug', 0)->count())->toBe(0)
@@ -313,6 +315,10 @@ it('rejects a column list instead of loading every column anyway', function (): 
 
     expect(fn () => Post::all(['title']))->toThrow($unsupported, $message)
         ->and(fn () => Post::find('hello-world', ['title']))->toThrow($unsupported, $message)
+        ->and(fn () => Post::findMany(['hello-world'], ['title']))->toThrow($unsupported, $message)
+        ->and(fn () => Post::first(['title']))->toThrow($unsupported, $message)
+        ->and(fn () => Post::firstOrFail(['title']))->toThrow($unsupported, $message)
+        ->and(fn () => Post::sole(['title']))->toThrow($unsupported, $message)
         ->and(fn () => Post::get(['title']))->toThrow($unsupported, $message)
         ->and(fn () => Post::paginate(15, ['title']))->toThrow($unsupported, $message)
         ->and(fn () => Post::simplePaginate(15, ['title']))->toThrow($unsupported, $message);
@@ -681,10 +687,11 @@ it('filters with whereBetween and whereNotBetween', function (): void {
         ->and(Post::whereNotBetween('order', [1, 2])->count())->toBe(1);
 });
 
-it('negates whereIn, whereLike and whereBetween called on the model with not', function (): void {
+it('negates whereIn, whereLike, whereBetween and whereNull called on the model with not', function (): void {
     expect(Post::whereIn('order', [1], not: true)->count())->toBe(2)
         ->and(Post::whereLike('slug', 'hello%', not: true)->count())->toBe(2)
-        ->and(Post::whereBetween('order', [1, 2], not: true)->count())->toBe(1);
+        ->and(Post::whereBetween('order', [1, 2], not: true)->count())->toBe(1)
+        ->and(Post::whereNull('author_slug', not: true)->count())->toBe(1);
 });
 
 it('does not negate whereIn, whereLike and whereBetween on the model when passed a boolean', function (): void {
@@ -940,6 +947,15 @@ it('rejects an unknown operator and an operator that cannot compare against null
     expect(fn () => Post::where('order', '~=', 1))->toThrow(InvalidArgumentException::class)
         ->and(fn () => Post::whereColumn('title', '~=', 'slug'))->toThrow(InvalidArgumentException::class)
         ->and(fn () => Post::where('order', '>', null))->toThrow(InvalidArgumentException::class);
+});
+
+it('takes the argument names Laravel uses', function (): void {
+    $drafts = fn (PaperQueryBuilder $query): PaperQueryBuilder => $query->where('published', false);
+
+    expect(Post::query()->find(id: 'hello-world')?->slug)->toBe('hello-world')
+        ->and(Post::whereNull(columns: 'author_slug')->count())->toBe(2)
+        ->and(Author::whereHas(relation: 'posts', callback: $drafts)->count())->toBe(0)
+        ->and(Author::withExists(relation: 'posts')->find('john-doe')?->posts_exists)->toBeTrue();
 });
 
 it('applies pending where constraints to find', function (): void {

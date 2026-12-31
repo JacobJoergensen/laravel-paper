@@ -31,7 +31,9 @@ final class PaperServiceProvider extends ServiceProvider
             $cache = $app->make(CacheFactory::class)->store(is_string($store) ? $store : null);
 
             $watch = $config->get('paper.watch');
-            $watching = $watch === 'auto' ? $app->environment('local') === true : $watch === true;
+            $watching = $watch === 'auto'
+                ? $app->environment('local') === true
+                : filter_var($watch, FILTER_VALIDATE_BOOL);
 
             $package = 'jacobjoergensen/laravel-paper';
             $version = InstalledVersions::getReference($package) ?? InstalledVersions::getVersion($package) ?? '';

@@ -133,15 +133,9 @@ trait Paper
      */
     public static function find(mixed $id, $columns = ['*']): ?static
     {
-        if ((array) $columns !== ['*']) {
-            throw UnsupportedDatabaseQueryException::forColumns(static::class);
-        }
+        $slug = $id === null ? null : self::keyToString($id);
 
-        if ($id === null) {
-            return null;
-        }
-
-        return static::query()->find(self::keyToString($id));
+        return static::query()->find($slug, $columns);
     }
 
     /**
@@ -171,11 +165,12 @@ trait Paper
 
     /**
      * @param  array<int, ?scalar>|Arrayable<int, ?scalar>  $ids
+     * @param  array<int, string>|string  $columns
      * @return Collection<int, static>
      */
-    public static function findMany(array|Arrayable $ids): Collection
+    public static function findMany(array|Arrayable $ids, array|string $columns = ['*']): Collection
     {
-        return static::query()->findMany($ids);
+        return static::query()->findMany($ids, $columns);
     }
 
     /**
@@ -547,9 +542,9 @@ trait Paper
         string $operator = '>=',
         int $count = 1,
         string $boolean = 'and',
-        ?Closure $constraint = null,
+        ?Closure $callback = null,
     ): PaperQueryBuilder {
-        return static::query()->has($relation, $operator, $count, $boolean, $constraint);
+        return static::query()->has($relation, $operator, $count, $boolean, $callback);
     }
 
     /**
@@ -566,9 +561,9 @@ trait Paper
     public static function doesntHave(
         string $relation,
         string $boolean = 'and',
-        ?Closure $constraint = null,
+        ?Closure $callback = null,
     ): PaperQueryBuilder {
-        return static::query()->doesntHave($relation, $boolean, $constraint);
+        return static::query()->doesntHave($relation, $boolean, $callback);
     }
 
     /**
@@ -584,11 +579,11 @@ trait Paper
      */
     public static function whereHas(
         string $relation,
-        ?Closure $constraint = null,
+        ?Closure $callback = null,
         string $operator = '>=',
         int $count = 1,
     ): PaperQueryBuilder {
-        return static::query()->whereHas($relation, $constraint, $operator, $count);
+        return static::query()->whereHas($relation, $callback, $operator, $count);
     }
 
     /**
@@ -596,11 +591,11 @@ trait Paper
      */
     public static function withWhereHas(
         string $relation,
-        ?Closure $constraint = null,
+        ?Closure $callback = null,
         string $operator = '>=',
         int $count = 1,
     ): PaperQueryBuilder {
-        return static::query()->withWhereHas($relation, $constraint, $operator, $count);
+        return static::query()->withWhereHas($relation, $callback, $operator, $count);
     }
 
     /**
@@ -608,27 +603,27 @@ trait Paper
      */
     public static function orWhereHas(
         string $relation,
-        ?Closure $constraint = null,
+        ?Closure $callback = null,
         string $operator = '>=',
         int $count = 1,
     ): PaperQueryBuilder {
-        return static::query()->orWhereHas($relation, $constraint, $operator, $count);
+        return static::query()->orWhereHas($relation, $callback, $operator, $count);
     }
 
     /**
      * @return PaperQueryBuilder<static>
      */
-    public static function whereDoesntHave(string $relation, ?Closure $constraint = null): PaperQueryBuilder
+    public static function whereDoesntHave(string $relation, ?Closure $callback = null): PaperQueryBuilder
     {
-        return static::query()->whereDoesntHave($relation, $constraint);
+        return static::query()->whereDoesntHave($relation, $callback);
     }
 
     /**
      * @return PaperQueryBuilder<static>
      */
-    public static function orWhereDoesntHave(string $relation, ?Closure $constraint = null): PaperQueryBuilder
+    public static function orWhereDoesntHave(string $relation, ?Closure $callback = null): PaperQueryBuilder
     {
-        return static::query()->orWhereDoesntHave($relation, $constraint);
+        return static::query()->orWhereDoesntHave($relation, $callback);
     }
 
     /**
@@ -744,9 +739,9 @@ trait Paper
     /**
      * @return PaperQueryBuilder<static>
      */
-    public static function whereNull(string $column): PaperQueryBuilder
+    public static function whereNull(string $columns, string $boolean = 'and', bool $not = false): PaperQueryBuilder
     {
-        return static::query()->whereNull($column);
+        return static::query()->whereNull($columns, $boolean, $not);
     }
 
     /**
@@ -760,9 +755,9 @@ trait Paper
     /**
      * @return PaperQueryBuilder<static>
      */
-    public static function whereNotNull(string $column): PaperQueryBuilder
+    public static function whereNotNull(string $columns): PaperQueryBuilder
     {
-        return static::query()->whereNotNull($column);
+        return static::query()->whereNotNull($columns);
     }
 
     /**
@@ -894,9 +889,12 @@ trait Paper
         return static::query()->get($columns);
     }
 
-    public static function first(): ?static
+    /**
+     * @param  array<int, string>|string  $columns
+     */
+    public static function first(array|string $columns = ['*']): ?static
     {
-        return static::query()->first();
+        return static::query()->first($columns);
     }
 
     /**
@@ -914,9 +912,12 @@ trait Paper
         return static::query()->firstWhere($column, $operator, $value);
     }
 
-    public static function firstOrFail(): static
+    /**
+     * @param  array<int, string>|string  $columns
+     */
+    public static function firstOrFail(array|string $columns = ['*']): static
     {
-        return static::query()->firstOrFail();
+        return static::query()->firstOrFail($columns);
     }
 
     /**
@@ -930,9 +931,12 @@ trait Paper
         return static::query()->firstOr($callback);
     }
 
-    public static function sole(): static
+    /**
+     * @param  array<int, string>|string  $columns
+     */
+    public static function sole(array|string $columns = ['*']): static
     {
-        return static::query()->sole();
+        return static::query()->sole($columns);
     }
 
     public static function count(): int
@@ -1101,12 +1105,12 @@ trait Paper
     }
 
     /**
-     * @param  array<int|string, string|Closure>|string  $relations
+     * @param  array<int|string, string|Closure>|string  $relation
      * @return PaperQueryBuilder<static>
      */
-    public static function withExists(array|string $relations): PaperQueryBuilder
+    public static function withExists(array|string $relation): PaperQueryBuilder
     {
-        return static::query()->withExists($relations);
+        return static::query()->withExists($relation);
     }
 
     /**

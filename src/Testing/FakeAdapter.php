@@ -10,6 +10,9 @@ use JacobJoergensen\LaravelPaper\Contracts\StorageAdapterContract;
 use JacobJoergensen\LaravelPaper\StorageAdapters\BestEffortWriter;
 use JacobJoergensen\LaravelPaper\StorageAdapters\ConditionalWriteResult;
 
+/**
+ * @internal
+ */
 final class FakeAdapter implements ConditionalWriteContract, StorageAdapterContract
 {
     /**

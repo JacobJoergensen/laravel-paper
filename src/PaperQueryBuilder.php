@@ -557,11 +557,14 @@ final class PaperQueryBuilder
     }
 
     /**
+     * @param  array<int, string>|string  $columns
      * @return ?TModel
      */
-    public function find(string $slug): ?Model
+    public function find(?string $id, array|string $columns = ['*']): ?Model
     {
-        $model = $this->locate([$slug])[0] ?? null;
+        $this->guardColumns($columns);
+
+        $model = $id === null ? null : $this->locate([$id])[0] ?? null;
 
         if ($model !== null) {
             $this->eagerLoadRelations([$model]);
@@ -572,14 +575,15 @@ final class PaperQueryBuilder
     }
 
     /**
+     * @param  array<int, string>|string  $columns
      * @return TModel
      */
-    public function findOrFail(string $slug): Model
+    public function findOrFail(?string $id, array|string $columns = ['*']): Model
     {
-        $model = $this->find($slug);
+        $model = $this->find($id, $columns);
 
         if ($model === null) {
-            throw new ModelNotFoundException()->setModel($this->modelClass, [$slug]);
+            throw new ModelNotFoundException()->setModel($this->modelClass, $id ?? []);
         }
 
         return $model;
@@ -591,17 +595,20 @@ final class PaperQueryBuilder
      * @param  Closure(): TValue  $callback
      * @return TModel|TValue
      */
-    public function findOr(string $slug, Closure $callback): mixed
+    public function findOr(?string $id, Closure $callback): mixed
     {
-        return $this->find($slug) ?? $callback();
+        return $this->find($id) ?? $callback();
     }
 
     /**
      * @param  array<int, ?scalar>|Arrayable<int, ?scalar>  $ids
+     * @param  array<int, string>|string  $columns
      * @return Collection<int, TModel>
      */
-    public function findMany(array|Arrayable $ids): Collection
+    public function findMany(array|Arrayable $ids, array|string $columns = ['*']): Collection
     {
+        $this->guardColumns($columns);
+
         $ids = $ids instanceof Arrayable ? $ids->toArray() : $ids;
         $present = array_filter($ids, fn (mixed $id): bool => $id !== null);
         $slugs = array_unique(array_map(strval(...), $present));
@@ -915,9 +922,9 @@ final class PaperQueryBuilder
         string $operator = '>=',
         int $count = 1,
         string $boolean = 'and',
-        ?Closure $constraint = null,
+        ?Closure $callback = null,
     ): static {
-        return $this->addHasWhere($relation, $constraint, $operator, $count, $boolean);
+        return $this->addHasWhere($relation, $callback, $operator, $count, $boolean);
     }
 
     public function orHas(string $relation, string $operator = '>=', int $count = 1): static
@@ -925,9 +932,9 @@ final class PaperQueryBuilder
         return $this->addHasWhere($relation, null, $operator, $count, 'or');
     }
 
-    public function doesntHave(string $relation, string $boolean = 'and', ?Closure $constraint = null): static
+    public function doesntHave(string $relation, string $boolean = 'and', ?Closure $callback = null): static
     {
-        return $this->addHasWhere($relation, $constraint, '<', 1, $boolean);
+        return $this->addHasWhere($relation, $callback, '<', 1, $boolean);
     }
 
     public function orDoesntHave(string $relation): static
@@ -937,42 +944,42 @@ final class PaperQueryBuilder
 
     public function whereHas(
         string $relation,
-        ?Closure $constraint = null,
+        ?Closure $callback = null,
         string $operator = '>=',
         int $count = 1,
         string $boolean = 'and',
     ): static {
-        return $this->addHasWhere($relation, $constraint, $operator, $count, $boolean);
+        return $this->addHasWhere($relation, $callback, $operator, $count, $boolean);
     }
 
     public function withWhereHas(
         string $relation,
-        ?Closure $constraint = null,
+        ?Closure $callback = null,
         string $operator = '>=',
         int $count = 1,
     ): static {
-        $this->whereHas($relation, $constraint, $operator, $count);
+        $this->whereHas($relation, $callback, $operator, $count);
 
-        return $constraint === null ? $this->with($relation) : $this->with($relation, $constraint);
+        return $callback === null ? $this->with($relation) : $this->with($relation, $callback);
     }
 
     public function orWhereHas(
         string $relation,
-        ?Closure $constraint = null,
+        ?Closure $callback = null,
         string $operator = '>=',
         int $count = 1,
     ): static {
-        return $this->addHasWhere($relation, $constraint, $operator, $count, 'or');
+        return $this->addHasWhere($relation, $callback, $operator, $count, 'or');
     }
 
-    public function whereDoesntHave(string $relation, ?Closure $constraint = null, string $boolean = 'and'): static
+    public function whereDoesntHave(string $relation, ?Closure $callback = null, string $boolean = 'and'): static
     {
-        return $this->addHasWhere($relation, $constraint, '<', 1, $boolean);
+        return $this->addHasWhere($relation, $callback, '<', 1, $boolean);
     }
 
-    public function orWhereDoesntHave(string $relation, ?Closure $constraint = null): static
+    public function orWhereDoesntHave(string $relation, ?Closure $callback = null): static
     {
-        return $this->addHasWhere($relation, $constraint, '<', 1, 'or');
+        return $this->addHasWhere($relation, $callback, '<', 1, 'or');
     }
 
     /**
@@ -1411,11 +1418,11 @@ final class PaperQueryBuilder
         return $this->whereNone($columns, $operator, $value, 'or');
     }
 
-    public function whereNull(string $column, string $boolean = 'and'): static
+    public function whereNull(string $columns, string $boolean = 'and', bool $not = false): static
     {
         $this->wheres[] = [
-            'type' => 'null',
-            'column' => $column,
+            'type' => $not ? 'notNull' : 'null',
+            'column' => $columns,
             'boolean' => $boolean,
         ];
 
@@ -1427,15 +1434,9 @@ final class PaperQueryBuilder
         return $this->whereNull($column, 'or');
     }
 
-    public function whereNotNull(string $column, string $boolean = 'and'): static
+    public function whereNotNull(string $columns, string $boolean = 'and'): static
     {
-        $this->wheres[] = [
-            'type' => 'notNull',
-            'column' => $column,
-            'boolean' => $boolean,
-        ];
-
-        return $this;
+        return $this->whereNull($columns, $boolean, true);
     }
 
     public function orWhereNotNull(string $column): static
@@ -1613,13 +1614,11 @@ final class PaperQueryBuilder
     }
 
     /**
-     * @param  array<int|string, string|Closure>|string  $relations
+     * @param  array<int|string, string|Closure>|string  $relation
      */
-    public function withExists(array|string $relations): static
+    public function withExists(array|string $relation): static
     {
-        $relations = is_string($relations) ? [$relations] : $relations;
-
-        return $this->addAggregates($relations, 'exists');
+        return $this->addAggregates((array) $relation, 'exists');
     }
 
     /**
@@ -1698,10 +1697,13 @@ final class PaperQueryBuilder
     }
 
     /**
+     * @param  array<int, string>|string  $columns
      * @return ?TModel
      */
-    public function first(): ?Model
+    public function first(array|string $columns = ['*']): ?Model
     {
+        $this->guardColumns($columns);
+
         if ($this->allOrders() === []) {
             return $this->lazy(1)->first();
         }
@@ -1730,11 +1732,12 @@ final class PaperQueryBuilder
     }
 
     /**
+     * @param  array<int, string>|string  $columns
      * @return TModel
      */
-    public function firstOrFail(): Model
+    public function firstOrFail(array|string $columns = ['*']): Model
     {
-        $model = $this->first();
+        $model = $this->first($columns);
 
         if ($model === null) {
             throw new ModelNotFoundException()->setModel($this->modelClass);
@@ -1755,10 +1758,13 @@ final class PaperQueryBuilder
     }
 
     /**
+     * @param  array<int, string>|string  $columns
      * @return TModel
      */
-    public function sole(): Model
+    public function sole(array|string $columns = ['*']): Model
     {
+        $this->guardColumns($columns);
+
         /**
          * @var list<TModel> $items
          */
