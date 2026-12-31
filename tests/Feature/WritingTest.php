@@ -686,3 +686,48 @@ it('leaves the stored file unchanged when the driver output is rejected', functi
     expect(fn (): bool => $post->save())->toThrow(FileParseException::class)
         ->and($adapter->read($path))->toBe($stored);
 })->with(['Unparseable', 'Unstorable']);
+
+it('keeps the slug out of a file written by a custom driver', function (): void {
+    $driver = new class implements DriverContract
+    {
+        public function extensions(): array
+        {
+            return ['txt'];
+        }
+
+        public function bodyColumn(): ?string
+        {
+            return null;
+        }
+
+        public function body(string $contents): ?string
+        {
+            return null;
+        }
+
+        public function parse(string $contents): array
+        {
+            return json_decode($contents, true);
+        }
+
+        public function serialize(array $data): string
+        {
+            return json_encode($data);
+        }
+    };
+
+    app(DriverRegistry::class)->register('verbatim', $driver::class);
+
+    $model = new #[Driver('verbatim'), ContentPath('tests/content/__verbatim__')] class extends PaperModel {};
+    $path = base_path('tests/content/__verbatim__/hello.txt');
+
+    $adapter = PaperFake::fake($model::class, ['hello' => ['slug' => 'hello', 'title' => 'Hello']]);
+    $faked = $adapter->read($path);
+
+    $post = $model::find('hello');
+    $post->title = 'Changed';
+    $post->save();
+
+    expect($faked)->toBe('{"title":"Hello"}')
+        ->and($adapter->read($path))->toBe('{"title":"Changed"}');
+});

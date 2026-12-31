@@ -1,6 +1,15 @@
 # Changelog
 
 ## Unreleased
+* Changed `paginate` and `simplePaginate` to take their arguments in the same order as Laravel. The page is now the fourth argument
+* Fixed `when` and `unless` treating a closure condition as always true
+* Fixed route model binding ignoring a model's own `resolveRouteBindingQuery`
+* Fixed `loadMorph` and `loadMorphCount` on a `PaperCollection` throwing
+* Fixed `paginate` and `simplePaginate` ignoring the model's `$perPage`
+* Fixed `loadSum` and `loadMax` on a model or `PaperCollection` throwing
+* Fixed a deprecation notice on PHP 8.6 when a closure is used as a global scope
+* Fixed a custom driver writing the slug into the file
+* Fixed a model's `$collectionClass` being ignored
 
 ## Version 2.0.0-alpha.3 (2026-12-29)
 * Added `findOrFail` on queries
@@ -79,7 +88,6 @@
 * Added `PaperQueryBuilder::driverFor` to read a model's driver
 * Added `nested` to `#[ContentPath]` to read subdirectories, so `docs/guides/installation.md` gets the slug `guides/installation`
 * Added `#[Disk]` to read a model from any Laravel filesystem disk
-* Added `StorageAdapterContract` with `LocalAdapter` and `DiskAdapter`
 * Added optimistic concurrency, so `save` and `delete` throw `StaleRecordException` when the file changed after it was loaded. Set the policy with `paper.concurrency`
 * Added `ConditionalWriteContract` for storage that checks and writes in one step; `LocalAdapter` implements it
 * Added `PaperFake` and the `RefreshesPaperFakes` trait to define content inline in tests
@@ -87,7 +95,7 @@
 * Changed `belongsToPaper` and `hasManyPaper` to return a `PaperRelation`; call `getResults()` or eager load with `with`
 * Changed `addGlobalScope` to throw `UnsupportedScopeException` for an Eloquent `Scope` instead of ignoring it
 * Changed `fresh` to eager load the relations it is given
-* Changed `toQuery`, `loadAggregate`, `loadMorph` and `loadMorphCount` on a `PaperCollection` to throw `UnsupportedCollectionMethodException`
+* Changed `toQuery`, `loadMin` and `loadAvg` on a `PaperCollection` to throw `UnsupportedCollectionMethodException`
 * Changed `where`, `whereContains` and the date family to throw on an array, or on null with a comparison operator, instead of matching nothing
 * Changed `where`, `orWhere` and `firstWhere` to take a `Closure` instead of any callable, like Eloquent
 * Changed `orderBy`, `limit`, `offset`, `chunk`, `paginate`, `simplePaginate` and `whereBetween` to throw on invalid input like an unknown sort direction or a negative limit

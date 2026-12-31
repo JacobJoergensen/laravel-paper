@@ -27,7 +27,7 @@ final class ConditionalDisk extends FilesystemAdapter implements ConditionalWrit
     {
         $current = $this->readVersioned($path);
 
-        if ($current === null || $current['version'] !== $version) {
+        if ($version !== null && ($current['version'] ?? null) !== $version) {
             return ConditionalWriteResult::mismatch();
         }
 

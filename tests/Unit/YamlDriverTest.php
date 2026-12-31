@@ -43,10 +43,10 @@ it('parses yaml contents', function (): void {
         ->toHaveKey('skills', ['php', 'laravel']);
 });
 
-it('serializes multi-line strings as literal blocks and drops the slug', function (): void {
+it('serializes multi-line strings as literal blocks', function (): void {
     $driver = new YamlDriver;
 
-    $yaml = $driver->serialize(['slug' => 'alex', 'bio' => "One.\nTwo.", 'skills' => ['php']]);
+    $yaml = $driver->serialize(['bio' => "One.\nTwo.", 'skills' => ['php']]);
 
     expect($yaml)->toContain('bio: |-')
         ->and($driver->parse($yaml))->toBe(['bio' => "One.\nTwo.", 'skills' => ['php']]);
@@ -93,7 +93,7 @@ it('ends the file with a newline when the last value is a literal block', functi
 it('treats an empty document as a record with no fields', function (): void {
     $driver = new YamlDriver;
 
-    expect($driver->parse($driver->serialize(['slug' => 'alex'])))->toBe([]);
+    expect($driver->parse($driver->serialize([])))->toBe([]);
 });
 
 it('throws a Paper exception when the yaml is malformed', function (): void {

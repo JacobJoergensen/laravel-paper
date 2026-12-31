@@ -178,7 +178,8 @@ Increments suit editorial numbers and small counters, not page-view metrics.
 A save or delete checks that the file still holds what the record was loaded with, and throws
 `StaleRecordException` when it does not. `paper.concurrency` picks the policy: `strict` refuses
 storage that cannot apply the check and the write in one step, `best_effort` (the default)
-checks such storage anyway, and `off` writes blind.
+checks such storage anyway, and `off` writes blind. A filesystem that implements
+`ConditionalWriteContract` gets a null version under `off` and must then write without checking.
 
 ```php
 try {
@@ -285,7 +286,8 @@ app(DriverRegistry::class)->register('toml', TomlDriver::class);
 ```
 
 `parse` gets the file contents, not a path, and returns only scalars, null and arrays, so turn dates
-into strings. A data-only format returns `null` from `bodyColumn` and `body`.
+into strings. Throw `FileParseException` for a file it cannot parse, so the error names the file. A
+data-only format returns `null` from `bodyColumn` and `body`.
 
 Order `extensions()` deliberately. New records are written with the first one, and when a slug
 exists under several, the first one wins.

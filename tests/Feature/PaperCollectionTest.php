@@ -5,11 +5,14 @@ declare(strict_types=1);
 use Illuminate\Database\Eloquent\Attributes\CollectedBy;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
+use JacobJoergensen\LaravelPaper\Attributes\ContentPath;
 use JacobJoergensen\LaravelPaper\Exceptions\InvalidCollectionException;
 use JacobJoergensen\LaravelPaper\Exceptions\UnsupportedCollectionMethodException;
 use JacobJoergensen\LaravelPaper\PaperCollection;
 use JacobJoergensen\LaravelPaper\PaperModel;
+use JacobJoergensen\LaravelPaper\Tests\Fixtures\Author;
 use JacobJoergensen\LaravelPaper\Tests\Fixtures\Post;
+use JacobJoergensen\LaravelPaper\Tests\Fixtures\PostCollection;
 use JacobJoergensen\LaravelPaper\Tests\Fixtures\ScopedPost;
 
 beforeEach(function (): void {
@@ -22,11 +25,21 @@ it('refuses a collection method that would run a database query', function (stri
     expect(fn (): mixed => $posts->{$method}(...$arguments))
         ->toThrow(UnsupportedCollectionMethodException::class);
 })->with([
-    ['loadMax', ['author', 'name']],
-    ['loadMorph', ['author', []]],
-    ['loadMorphCount', ['author', []]],
+    ['loadMin', ['author', 'name']],
     ['toQuery', []],
 ]);
+
+it('loads and counts relations by the class of the related model', function (): void {
+    $posts = Post::all();
+
+    $posts->loadMorph('author', [Author::class => ['posts']]);
+    $posts->loadMorphCount('author', [Author::class => ['posts']]);
+
+    $author = $posts->firstWhere('slug', 'hello-world')->author;
+
+    expect($author->relationLoaded('posts'))->toBeTrue()
+        ->and($author->posts_count)->toBe(1);
+});
 
 it('re-queries the models and leaves the ones it was called on untouched', function (): void {
     $posts = Post::all();
@@ -90,6 +103,15 @@ it('autoloads a relation across the whole collection when the app opts in', func
     ! method_exists(Model::class, 'isAutomaticallyEagerLoadingRelationships'),
     'Automatic relationship loading requires a newer Laravel 12.',
 );
+
+it('collects into the class named by $collectionClass', function (): void {
+    $model = new #[ContentPath('tests/content/posts')] class extends PaperModel
+    {
+        protected static string $collectionClass = PostCollection::class;
+    };
+
+    expect($model::all())->toBeInstanceOf(PostCollection::class);
+});
 
 it('rejects a #[CollectedBy] class that is not a PaperCollection, before building it', function (Model $model): void {
     expect(fn (): Collection => $model->newCollection())

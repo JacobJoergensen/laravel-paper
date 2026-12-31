@@ -11,7 +11,6 @@ use DateTimeInterface;
 use Generator;
 use Illuminate\Contracts\Filesystem\Factory as StorageFactory;
 use Illuminate\Contracts\Support\Arrayable;
-use Illuminate\Database\Eloquent\Attributes\Scope as ScopeAttribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\MultipleRecordsFoundException;
@@ -22,6 +21,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\LazyCollection;
 use Illuminate\Support\Str;
+use Illuminate\Support\Traits\Conditionable;
 use InvalidArgumentException;
 use JacobJoergensen\LaravelPaper\Attributes\ContentPath;
 use JacobJoergensen\LaravelPaper\Attributes\Disk;
@@ -46,7 +46,6 @@ use JacobJoergensen\LaravelPaper\StorageAdapters\BestEffortWriter;
 use JacobJoergensen\LaravelPaper\StorageAdapters\DiskAdapter;
 use JacobJoergensen\LaravelPaper\StorageAdapters\LocalAdapter;
 use ReflectionClass;
-use ReflectionMethod;
 use Throwable;
 
 /**
@@ -59,6 +58,8 @@ use Throwable;
  */
 final class PaperQueryBuilder
 {
+    use Conditionable;
+
     private const array OPERATORS = ['=', '==', '===', '!=', '<>', '!==', '>', '>=', '<', '<=', 'like', 'not like'];
 
     private const array EQUALITY_OPERATORS = ['=', '==', '===', '!=', '<>', '!=='];
@@ -2054,6 +2055,16 @@ final class PaperQueryBuilder
         return array_merge($this->orders, ...array_values($this->scopeOrders));
     }
 
+    /**
+     * @param  array<int, string>|string  $columns
+     */
+    private function guardColumns(array|string $columns): void
+    {
+        if ((array) $columns !== ['*']) {
+            throw UnsupportedDatabaseQueryException::forColumns($this->modelClass);
+        }
+    }
+
     private function guardPage(int $perPage, int $page): void
     {
         if ($perPage < 1) {
@@ -2066,15 +2077,23 @@ final class PaperQueryBuilder
     }
 
     /**
+     * @param  array<int, string>|string  $columns
      * @return LengthAwarePaginator<int, TModel>
      */
-    public function paginate(int $perPage = 15, ?int $page = null): LengthAwarePaginator
-    {
-        $page ??= Paginator::resolveCurrentPage();
+    public function paginate(
+        ?int $perPage = null,
+        array|string $columns = ['*'],
+        string $pageName = 'page',
+        ?int $page = null,
+    ): LengthAwarePaginator {
+        $this->guardColumns($columns);
+
+        $perPage ??= $this->model()->getPerPage();
+        $page ??= Paginator::resolveCurrentPage($pageName);
 
         $this->guardPage($perPage, $page);
 
-        return $this->withoutLimitAndOffset(function () use ($perPage, $page): LengthAwarePaginator {
+        return $this->withoutLimitAndOffset(function () use ($perPage, $pageName, $page): LengthAwarePaginator {
             $records = $this->parseFreeRecords();
 
             if ($records !== null) {
@@ -2093,20 +2112,29 @@ final class PaperQueryBuilder
 
             return new LengthAwarePaginator($items, $total, $perPage, $page, [
                 'path' => Paginator::resolveCurrentPath(),
+                'pageName' => $pageName,
             ]);
         });
     }
 
     /**
+     * @param  array<int, string>|string  $columns
      * @return Paginator<int, TModel>
      */
-    public function simplePaginate(int $perPage = 15, ?int $page = null): Paginator
-    {
-        $page ??= Paginator::resolveCurrentPage();
+    public function simplePaginate(
+        ?int $perPage = null,
+        array|string $columns = ['*'],
+        string $pageName = 'page',
+        ?int $page = null,
+    ): Paginator {
+        $this->guardColumns($columns);
+
+        $perPage ??= $this->model()->getPerPage();
+        $page ??= Paginator::resolveCurrentPage($pageName);
 
         $this->guardPage($perPage, $page);
 
-        return $this->withoutLimitAndOffset(function () use ($perPage, $page): Paginator {
+        return $this->withoutLimitAndOffset(function () use ($perPage, $pageName, $page): Paginator {
             $offset = ($page - 1) * $perPage;
             $records = $this->parseFreeRecords();
 
@@ -2123,6 +2151,7 @@ final class PaperQueryBuilder
 
             return new Paginator($items, $perPage, $page, [
                 'path' => Paginator::resolveCurrentPath(),
+                'pageName' => $pageName,
             ]);
         });
     }
@@ -2155,9 +2184,7 @@ final class PaperQueryBuilder
      */
     public function get(array|string $columns = ['*']): Collection
     {
-        if ((array) $columns !== ['*']) {
-            throw UnsupportedDatabaseQueryException::forColumns($this->modelClass);
-        }
+        $this->guardColumns($columns);
 
         $models = $this->getModels();
 
@@ -2431,43 +2458,11 @@ final class PaperQueryBuilder
     }
 
     /**
-     * @param  (callable(static, mixed): mixed)|null  $callback
-     * @param  (callable(static, mixed): mixed)|null  $default
-     */
-    public function when(mixed $value, ?callable $callback = null, ?callable $default = null): static
-    {
-        $active = $value ? $callback : $default;
-
-        if ($active !== null) {
-            $active($this, $value);
-        }
-
-        return $this;
-    }
-
-    /**
-     * @param  (callable(static, mixed): mixed)|null  $callback
-     * @param  (callable(static, mixed): mixed)|null  $default
-     */
-    public function unless(mixed $value, ?callable $callback = null, ?callable $default = null): static
-    {
-        $active = $value ? $default : $callback;
-
-        if ($active !== null) {
-            $active($this, $value);
-        }
-
-        return $this;
-    }
-
-    /**
      * @param  array<int, mixed>  $parameters
      */
     public function __call(string $method, array $parameters): static
     {
-        $scope = $this->resolveScope($method);
-
-        if ($scope === null) {
+        if (! $this->model()->hasNamedScope($method)) {
             throw new BadMethodCallException(
                 sprintf('Method %s::%s does not exist.', self::class, $method)
             );
@@ -2475,7 +2470,7 @@ final class PaperQueryBuilder
 
         $before = count($this->wheres);
 
-        $scope->invoke($this->model(), $this, ...$parameters);
+        $this->model()->callNamedScope($method, [$this, ...$parameters]);
 
         $existing = array_slice($this->wheres, 0, $before);
         $added = array_slice($this->wheres, $before);
@@ -2497,27 +2492,6 @@ final class PaperQueryBuilder
         }
 
         return $this;
-    }
-
-    private function resolveScope(string $method): ?ReflectionMethod
-    {
-        $prefixed = 'scope'.ucfirst($method);
-
-        if (method_exists($this->modelClass, $prefixed)) {
-            return new ReflectionMethod($this->modelClass, $prefixed);
-        }
-
-        if (! method_exists($this->modelClass, $method)) {
-            return null;
-        }
-
-        $reflection = new ReflectionMethod($this->modelClass, $method);
-
-        if ($reflection->getAttributes(ScopeAttribute::class) === []) {
-            return null;
-        }
-
-        return $reflection;
     }
 
     /**

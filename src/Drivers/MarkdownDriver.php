@@ -66,7 +66,7 @@ final readonly class MarkdownDriver implements DriverContract
     public function serialize(array $data): string
     {
         $content = $data[$this->bodyColumn()] ?? '';
-        unset($data[$this->bodyColumn()], $data['slug']);
+        unset($data[$this->bodyColumn()]);
 
         if (! is_scalar($content) && ! $content instanceof Stringable) {
             throw FileSerializeException::invalidContent(get_debug_type($content));

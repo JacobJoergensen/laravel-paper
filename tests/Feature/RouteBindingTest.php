@@ -27,6 +27,19 @@ it('resolves a model from a custom route key field', function (): void {
     expect($post->resolveRouteBinding('Hello World', 'title')?->slug)->toBe('hello-world');
 });
 
+it('binds through a custom route binding query', function (): void {
+    $post = new class extends Post
+    {
+        public function resolveRouteBindingQuery($query, $value, $field = null): mixed
+        {
+            return $query->where('slug', $value)->where('published', true);
+        }
+    };
+
+    expect($post->resolveRouteBinding('hello-world')?->slug)->toBe('hello-world')
+        ->and($post->resolveRouteBinding('draft-post'))->toBeNull();
+});
+
 it('returns null when no model matches the route key', function (): void {
     $post = new Post;
 

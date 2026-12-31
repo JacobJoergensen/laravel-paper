@@ -102,25 +102,17 @@ class PaperCollection extends Collection
      */
     public function loadCount(mixed $relations, string ...$more): static
     {
-        $first = $this->first();
+        $names = is_string($relations) ? [$relations, ...$more] : $relations;
 
-        if ($first === null) {
-            return $this;
-        }
-
-        foreach ($this as $model) {
-            $model->guardPaperSource();
-        }
-
-        PaperQueryBuilder::forModel($first::class)->withCount($relations, ...$more)->aggregateRelations($this->all());
-
-        return $this;
+        return $this->loadAggregate($names, '*', 'count');
     }
 
     /**
      * @param  array<int|string, string|Closure>|string  $relations
+     * @param  string  $column
+     * @param  ?string  $function
      */
-    public function loadExists(mixed $relations): static
+    public function loadAggregate(mixed $relations, mixed $column, mixed $function = null): static
     {
         $first = $this->first();
 
@@ -132,33 +124,19 @@ class PaperCollection extends Collection
             $model->guardPaperSource();
         }
 
-        PaperQueryBuilder::forModel($first::class)->withExists($relations)->aggregateRelations($this->all());
+        $query = PaperQueryBuilder::forModel($first::class);
+
+        match ($function) {
+            'count' => $query->withCount($relations),
+            'exists' => $query->withExists($relations),
+            'max' => $query->withMax($relations, $column),
+            'sum' => $query->withSum($relations, $column),
+            default => throw UnsupportedCollectionMethodException::forMethod('load'.ucfirst($function ?? 'aggregate')),
+        };
+
+        $query->aggregateRelations($this->all());
 
         return $this;
-    }
-
-    /**
-     * @param  array<array-key, mixed>|string  $relations
-     */
-    public function loadAggregate(mixed $relations, mixed $column, mixed $function = null): never
-    {
-        throw UnsupportedCollectionMethodException::forMethod('loadAggregate');
-    }
-
-    /**
-     * @param  array<array-key, mixed>|string  $relations
-     */
-    public function loadMorph(mixed $relation, mixed $relations): never
-    {
-        throw UnsupportedCollectionMethodException::forMethod('loadMorph');
-    }
-
-    /**
-     * @param  array<array-key, mixed>|string  $relations
-     */
-    public function loadMorphCount(mixed $relation, mixed $relations): never
-    {
-        throw UnsupportedCollectionMethodException::forMethod('loadMorphCount');
     }
 
     /**

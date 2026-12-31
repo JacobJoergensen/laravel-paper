@@ -92,8 +92,6 @@ final readonly class YamlDriver implements DriverContract
      */
     public function serialize(array $data): string
     {
-        unset($data['slug']);
-
         if ($data === []) {
             return "\n";
         }

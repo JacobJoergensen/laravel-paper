@@ -233,6 +233,23 @@ it('refuses a stale write under the strict policy on a disk with conditional wri
     $second->save();
 })->throws(StaleRecordException::class);
 
+it('overwrites a newer version when the policy is off on a disk with conditional writes', function (): void {
+    config(['paper.concurrency' => 'off']);
+
+    Storage::fake('paper');
+    $disk = ConditionalDisk::from(Storage::disk('paper'));
+    Storage::set('paper', $disk);
+    $disk->put('articles/one.md', "---\ntitle: One\n---\n");
+
+    $article = Article::find('one');
+    $disk->put('articles/one.md', "---\ntitle: Newer\n---\n");
+
+    $article->title = 'Blind';
+
+    expect($article->save())->toBeTrue()
+        ->and($disk->get('articles/one.md'))->toContain('title: Blind');
+});
+
 it('saves a record cached before its disk got conditional writes', function (): void {
     Storage::fake('paper');
     $disk = Storage::disk('paper');

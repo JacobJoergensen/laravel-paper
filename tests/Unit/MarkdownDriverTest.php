@@ -152,7 +152,7 @@ it('does not read a content-only body that starts with a fence back as frontmatt
 it('serializes a content-only model without an empty frontmatter block', function (): void {
     $driver = new MarkdownDriver;
 
-    $serialized = $driver->serialize(['content' => 'Body', 'slug' => 'page']);
+    $serialized = $driver->serialize(['content' => 'Body']);
     $parsed = $driver->parse($serialized);
 
     expect($serialized)->not->toContain('---')

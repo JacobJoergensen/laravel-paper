@@ -51,6 +51,8 @@ abstract readonly class PaperRelation
     abstract public function valueResolver(?string $column, ?Closure $constraint): callable;
 
     /**
+     * @internal
+     *
      * @param  Collection<int, Model>  $parents
      * @return list<int|string>
      */
@@ -77,6 +79,8 @@ abstract readonly class PaperRelation
     }
 
     /**
+     * @internal
+     *
      * @return ?list<int|string>
      */
     protected function slugList(mixed $value): ?array
@@ -103,6 +107,8 @@ abstract readonly class PaperRelation
     }
 
     /**
+     * @internal
+     *
      * @param  Collection<int, TRelated>  $models
      * @return array<int|string, TRelated>
      */
@@ -123,6 +129,8 @@ abstract readonly class PaperRelation
     }
 
     /**
+     * @internal
+     *
      * @param  PaperQueryBuilder<TRelated>  $query
      * @return array<int|string, mixed>
      */
@@ -141,6 +149,8 @@ abstract readonly class PaperRelation
     }
 
     /**
+     * @internal
+     *
      * @param  array<int|string, list<mixed>>  $values
      * @return callable(Model): list<mixed>
      */
@@ -154,6 +164,8 @@ abstract readonly class PaperRelation
     }
 
     /**
+     * @internal
+     *
      * @param  Collection<int, Model>  $parents
      * @param  array<int|string, list<TRelated>>  $grouped
      */
@@ -170,12 +182,17 @@ abstract readonly class PaperRelation
         }
     }
 
+    /**
+     * @internal
+     */
     protected function relatedKeyName(): string
     {
         return $this->relatedModel()->getKeyName();
     }
 
     /**
+     * @internal
+     *
      * @return TRelated
      */
     protected function relatedModel(): Model

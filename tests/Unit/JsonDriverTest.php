@@ -35,10 +35,10 @@ it('parses json contents', function (): void {
         ->toHaveKey('active', true);
 });
 
-it('serializes without the slug and without escaping unicode or slashes', function (): void {
+it('serializes without escaping unicode or slashes', function (): void {
     $driver = new JsonDriver;
 
-    $json = $driver->serialize(['slug' => 'about', 'title' => 'Café', 'url' => '/downloads/press']);
+    $json = $driver->serialize(['title' => 'Café', 'url' => '/downloads/press']);
 
     expect(json_decode($json, true))->toBe(['title' => 'Café', 'url' => '/downloads/press'])
         ->and($json)->toContain('Café')
@@ -54,7 +54,7 @@ it('reads back a whole number float like 1.0 as a float', function (): void {
 });
 
 it('writes a record without fields as an object', function (): void {
-    expect(new JsonDriver()->serialize(['slug' => 'empty']))->toBe("{}\n");
+    expect(new JsonDriver()->serialize([]))->toBe("{}\n");
 });
 
 it('reads a file saved with a byte order mark', function (): void {

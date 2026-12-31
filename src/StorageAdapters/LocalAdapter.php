@@ -10,6 +10,9 @@ use JacobJoergensen\LaravelPaper\Contracts\ConditionalWriteContract;
 use JacobJoergensen\LaravelPaper\Contracts\StorageAdapterContract;
 use JacobJoergensen\LaravelPaper\Exceptions\ContentPathNotFoundException;
 
+/**
+ * @internal
+ */
 final readonly class LocalAdapter implements ConditionalWriteContract, StorageAdapterContract
 {
     private const string TEMP_PREFIX = '.paper-';

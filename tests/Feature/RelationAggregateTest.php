@@ -32,6 +32,21 @@ it('adds a sum and a highest value to each record, and null where nothing is rel
         ->and($highest->all())->toBe(['amy' => null, 'bob' => 7]);
 });
 
+it('adds a sum and a highest value to records already in memory', function (Closure $load): void {
+    PaperFake::fake(Post::class, [
+        'one' => ['author_slug' => 'bob', 'views' => 10, 'order' => 2],
+        'two' => ['author_slug' => 'bob', 'views' => 5, 'order' => 7],
+    ]);
+
+    $bob = $load();
+
+    expect($bob?->posts_sum_views)->toBe(15)
+        ->and($bob?->posts_max_order)->toBe(7);
+})->with([
+    'collection' => fn (): ?Author => Author::all()->loadSum('posts', 'views')->loadMax('posts', 'order')->last(),
+    'model' => fn (): Author => Author::findOrFail('bob')->loadSum('posts', 'views')->loadMax('posts', 'order'),
+]);
+
 it('takes the highest related text from the order orderBy puts it in', function (): void {
     PaperFake::fake(Post::class, [
         'one' => ['author_slug' => 'bob', 'title' => 'Zebra'],

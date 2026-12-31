@@ -64,8 +64,6 @@ final readonly class JsonDriver implements DriverContract
      */
     public function serialize(array $data): string
     {
-        unset($data['slug']);
-
         if ($data === []) {
             return "{}\n";
         }

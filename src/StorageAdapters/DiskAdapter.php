@@ -11,6 +11,9 @@ use JacobJoergensen\LaravelPaper\Contracts\StorageAdapterContract;
 use League\Flysystem\FileAttributes;
 use League\Flysystem\FilesystemException;
 
+/**
+ * @internal
+ */
 final readonly class DiskAdapter implements StorageAdapterContract
 {
     public function __construct(

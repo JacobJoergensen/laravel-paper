@@ -7,6 +7,9 @@ namespace JacobJoergensen\LaravelPaper\StorageAdapters;
 use JacobJoergensen\LaravelPaper\Contracts\ConditionalWriteContract;
 use JacobJoergensen\LaravelPaper\Contracts\StorageAdapterContract;
 
+/**
+ * @internal
+ */
 final readonly class BestEffortWriter implements ConditionalWriteContract
 {
     public function __construct(

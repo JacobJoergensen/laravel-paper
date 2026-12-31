@@ -9,6 +9,7 @@ use Closure;
 use DateTimeInterface;
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -88,7 +89,7 @@ trait Paper
 
         $identifier = match (true) {
             is_string($scope) => $scope,
-            $resolved instanceof Closure => spl_object_hash($resolved),
+            $resolved instanceof Closure => spl_object_id($resolved),
             default => $resolved::class,
         };
 
@@ -125,19 +126,6 @@ trait Paper
     public static function withoutGlobalScopes(?array $scopes = null): PaperQueryBuilder
     {
         return static::query()->withoutGlobalScopes($scopes);
-    }
-
-    /**
-     * @param  array<int, string>|string  $columns
-     * @return Collection<int, static>
-     */
-    public static function all($columns = ['*']): Collection
-    {
-        if ((array) $columns !== ['*']) {
-            throw UnsupportedDatabaseQueryException::forColumns(static::class);
-        }
-
-        return static::query()->get();
     }
 
     /**
@@ -247,25 +235,26 @@ trait Paper
     }
 
     /**
-     * @param  (callable(PaperQueryBuilder<static>, mixed): mixed)|null  $callback
-     * @param  (callable(PaperQueryBuilder<static>, mixed): mixed)|null  $default
-     * @return PaperQueryBuilder<static>
+     * @template TReturn
+     *
+     * @param  (callable(PaperQueryBuilder<static>, mixed): TReturn)|null  $callback
+     * @param  (callable(PaperQueryBuilder<static>, mixed): TReturn)|null  $default
+     * @return PaperQueryBuilder<static>|TReturn
      */
-    public static function when(mixed $value, ?callable $callback = null, ?callable $default = null): PaperQueryBuilder
+    public static function when(mixed $value, ?callable $callback, ?callable $default = null): mixed
     {
         return static::query()->when($value, $callback, $default);
     }
 
     /**
-     * @param  (callable(PaperQueryBuilder<static>, mixed): mixed)|null  $callback
-     * @param  (callable(PaperQueryBuilder<static>, mixed): mixed)|null  $default
-     * @return PaperQueryBuilder<static>
+     * @template TReturn
+     *
+     * @param  (callable(PaperQueryBuilder<static>, mixed): TReturn)|null  $callback
+     * @param  (callable(PaperQueryBuilder<static>, mixed): TReturn)|null  $default
+     * @return PaperQueryBuilder<static>|TReturn
      */
-    public static function unless(
-        mixed $value,
-        ?callable $callback = null,
-        ?callable $default = null,
-    ): PaperQueryBuilder {
+    public static function unless(mixed $value, ?callable $callback, ?callable $default = null): mixed
+    {
         return static::query()->unless($value, $callback, $default);
     }
 
@@ -1032,19 +1021,29 @@ trait Paper
     }
 
     /**
+     * @param  array<int, string>|string  $columns
      * @return LengthAwarePaginator<int, static>
      */
-    public static function paginate(int $perPage = 15, ?int $page = null): LengthAwarePaginator
-    {
-        return static::query()->paginate($perPage, $page);
+    public static function paginate(
+        ?int $perPage = null,
+        array|string $columns = ['*'],
+        string $pageName = 'page',
+        ?int $page = null,
+    ): LengthAwarePaginator {
+        return static::query()->paginate($perPage, $columns, $pageName, $page);
     }
 
     /**
+     * @param  array<int, string>|string  $columns
      * @return Paginator<int, static>
      */
-    public static function simplePaginate(int $perPage = 15, ?int $page = null): Paginator
-    {
-        return static::query()->simplePaginate($perPage, $page);
+    public static function simplePaginate(
+        ?int $perPage = null,
+        array|string $columns = ['*'],
+        string $pageName = 'page',
+        ?int $page = null,
+    ): Paginator {
+        return static::query()->simplePaginate($perPage, $columns, $pageName, $page);
     }
 
     /**
@@ -1053,7 +1052,9 @@ trait Paper
      */
     public function newCollection(array $models = []): PaperCollection
     {
-        $class = $this->resolveCollectionFromAttribute() ?? PaperCollection::class;
+        $hasDefault = static::$collectionClass === EloquentCollection::class;
+        $fallback = $hasDefault ? PaperCollection::class : static::$collectionClass;
+        $class = $this->resolveCollectionFromAttribute() ?? $fallback;
 
         if (! is_a($class, PaperCollection::class, true)) {
             throw InvalidCollectionException::forCollection($class, static::class);
@@ -1077,36 +1078,6 @@ trait Paper
     public function load($relations, string ...$more): static
     {
         $this->newCollection([$this])->load($relations, ...$more);
-
-        return $this;
-    }
-
-    /**
-     * @param  array<int|string, string|Closure>|string  $relations
-     */
-    public function loadMissing($relations, string ...$more): static
-    {
-        $this->newCollection([$this])->loadMissing($relations, ...$more);
-
-        return $this;
-    }
-
-    /**
-     * @param  array<int|string, string|Closure>|string  $relations
-     */
-    public function loadCount($relations, string ...$more): static
-    {
-        $this->newCollection([$this])->loadCount($relations, ...$more);
-
-        return $this;
-    }
-
-    /**
-     * @param  array<int|string, string|Closure>|string  $relations
-     */
-    public function loadExists($relations): static
-    {
-        $this->newCollection([$this])->loadExists($relations);
 
         return $this;
     }
@@ -1285,20 +1256,12 @@ trait Paper
     }
 
     /**
-     * @param  ?string  $field
-     */
-    public function resolveRouteBinding(mixed $value, $field = null): ?static
-    {
-        return static::query()->where($field ?? $this->getRouteKeyName(), self::keyToString($value))->first();
-    }
-
-    /**
      * @param  string  $childType
      * @param  ?string  $field
      */
     public function resolveChildRouteBinding($childType, mixed $value, mixed $field): ?Model
     {
-        $relationName = Str::plural(Str::camel($childType));
+        $relationName = $this->childRouteBindingRelationshipName($childType);
         $relation = PaperQueryBuilder::relationFor($this, $relationName);
 
         $relatedClass = $relation->relatedClass;
@@ -1425,6 +1388,8 @@ trait Paper
         $this->loadPaperBody();
 
         $attributes = PaperCasts::toStorage($this, $this->getAttributes());
+        unset($attributes['slug']);
+
         $mtimeColumn = null;
 
         if ($this->usesTimestamps()) {

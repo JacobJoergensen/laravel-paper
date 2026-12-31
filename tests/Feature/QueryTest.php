@@ -313,7 +313,9 @@ it('rejects a column list instead of loading every column anyway', function (): 
 
     expect(fn () => Post::all(['title']))->toThrow($unsupported, $message)
         ->and(fn () => Post::find('hello-world', ['title']))->toThrow($unsupported, $message)
-        ->and(fn () => Post::get(['title']))->toThrow($unsupported, $message);
+        ->and(fn () => Post::get(['title']))->toThrow($unsupported, $message)
+        ->and(fn () => Post::paginate(15, ['title']))->toThrow($unsupported, $message)
+        ->and(fn () => Post::simplePaginate(15, ['title']))->toThrow($unsupported, $message);
 });
 
 it('refuses the Eloquent methods that need a database transaction or lock', function (): void {
@@ -456,6 +458,25 @@ it('takes the current page and path from Paginator, so it paginates outside a re
         ->and($page)->toHaveCount(1);
 });
 
+it('uses the page size of the model when none is given', function (): void {
+    $model = new class extends Post
+    {
+        protected $perPage = 2;
+    };
+
+    expect($model::paginate()->perPage())->toBe(2)
+        ->and($model::simplePaginate()->perPage())->toBe(2);
+});
+
+it('reads and links the page under its own name', function (string $method): void {
+    Paginator::currentPageResolver(fn (string $pageName): int => $pageName === 'drafts' ? 2 : 1);
+
+    $page = Post::query()->{$method}(1, ['*'], 'drafts');
+
+    expect($page->currentPage())->toBe(2)
+        ->and($page->nextPageUrl())->toContain('drafts=3');
+})->with(['paginate', 'simplePaginate']);
+
 it('returns records in a stable slug order across pages', function (): void {
     $slugs = collect([1, 2, 3])
         ->map(fn (int $page): string => Post::paginate(perPage: 1, page: $page)->first()->slug)
@@ -573,6 +594,13 @@ it('runs the callback when truthy and the default when falsy', function (): void
     expect($whenTrue)->toBe(2)
         ->and($whenFalse)->toBe(3)
         ->and($withDefault)->toBe(1);
+});
+
+it('decides on the result of a closure condition', function (): void {
+    $published = fn ($q) => $q->where('published', true);
+
+    expect(Post::when(fn (): bool => false, $published)->count())->toBe(3)
+        ->and(Post::unless(fn (): bool => false, $published)->count())->toBe(2);
 });
 
 it('runs the callback when falsy and the default when truthy with unless', function (): void {
@@ -904,7 +932,7 @@ it('rejects query input it cannot apply', function (): void {
         ->and(fn () => Post::query()->chunk(0, fn (): null => null))->toThrow(InvalidArgumentException::class)
         ->and(fn () => Post::lazy(0))->toThrow(InvalidArgumentException::class)
         ->and(fn () => Post::paginate(0))->toThrow(InvalidArgumentException::class)
-        ->and(fn () => Post::paginate(15, 0))->toThrow(InvalidArgumentException::class)
+        ->and(fn () => Post::paginate(page: 0))->toThrow(InvalidArgumentException::class)
         ->and(fn () => Post::whereBetween('order', [1]))->toThrow(InvalidArgumentException::class);
 });
 

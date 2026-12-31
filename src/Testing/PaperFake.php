@@ -35,6 +35,8 @@ final class PaperFake
             $model->forceFill($attributes);
 
             $stored = PaperCasts::toStorage($model, $model->getAttributes());
+            unset($stored['slug']);
+
             $path = $source->path.'/'.$slug.'.'.$extension;
 
             $adapter->seed($path, $driver->serialize($stored), $mtime++);
